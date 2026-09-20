@@ -86,8 +86,11 @@ const api = {
   // Payments
   payments: {
     collect: (data) => ipcRenderer.invoke('payments:collect', data),
+    verifyBank: (data) => ipcRenderer.invoke('payments:verifyBank', data),
     list: (filters) => ipcRenderer.invoke('payments:list', filters),
-    byVoucher: (voucherId) => ipcRenderer.invoke('payments:byVoucher', voucherId)
+    byVoucher: (voucherId) => ipcRenderer.invoke('payments:byVoucher', voucherId),
+    pickChallanImage: () => ipcRenderer.invoke('payments:pickChallanImage'),
+    getChallanImage: (fileName) => ipcRenderer.invoke('payments:getChallanImage', fileName)
   },
 
   // Ledger

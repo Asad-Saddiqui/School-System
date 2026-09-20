@@ -148,6 +148,7 @@ async function initDatabase(filePath) {
   runMigrations();
   seedDefaults();
   seedDemoData();
+  seedArrearsSample();
   persist();
   return wrapper;
 }
@@ -156,6 +157,12 @@ function runMigrations() {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
   wrapper.exec(sql);
+
+  // Additive columns for existing DBs (CREATE IF NOT EXISTS will not alter)
+  const payCols = wrapper.prepare('PRAGMA table_info(payments)').all().map((c) => c.name);
+  if (!payCols.includes('challan_image')) {
+    wrapper.exec('ALTER TABLE payments ADD COLUMN challan_image TEXT');
+  }
 }
 
 function seedDefaults() {
@@ -500,6 +507,131 @@ function seedDemoData() {
     `).run();
   });
 
+  tx();
+}
+
+/** One-time sample: add Jul/Aug unpaid vouchers so challan shows arrears */
+function seedArrearsSample() {
+  const flag = wrapper.prepare('SELECT value FROM settings WHERE key = ?').get('arrears_sample_seeded');
+  if (flag && flag.value === '1') return;
+
+  const students = wrapper.prepare(`
+    SELECT st.id AS student_id, st.student_code, e.id AS enrollment_id, e.session_id, e.class_id,
+      c.class_code
+    FROM students st
+    JOIN student_enrollments e ON e.student_id = st.id AND e.status = 'Active'
+    JOIN classes c ON c.id = e.class_id
+    WHERE st.student_code IN ('STU-000002', 'STU-000005', 'STU-000010', 'STU-000003')
+  `).all();
+
+  if (!students.length) {
+    wrapper.prepare(`
+      INSERT INTO settings (key, value) VALUES ('arrears_sample_seeded', '1')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+    return;
+  }
+
+  const feeByCode = {
+    NUR: 6000,
+    G1: 7500,
+    G2: 8000,
+    G3: 8800,
+    G4: 9600,
+    G5: 10300
+  };
+
+  const vIns = wrapper.prepare(`
+    INSERT INTO fee_vouchers (
+      voucher_number, student_id, enrollment_id, session_id, class_id,
+      fee_month, fee_year, due_date, previous_balance, current_fee, discount,
+      late_fee, other_charges, total_payable, paid_amount, remaining_balance,
+      status, fee_assignment_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?, 0, ?, 'Unpaid', NULL)
+  `);
+  const viIns = wrapper.prepare(`
+    INSERT INTO fee_voucher_items (voucher_id, component_name, amount, frequency)
+    VALUES (?, ?, ?, 'Monthly')
+  `);
+  const ledIns = wrapper.prepare(`
+    INSERT INTO student_ledger (student_id, entry_date, description, debit, credit, balance, reference_type, reference_id)
+    VALUES (?, ?, ?, ?, 0, ?, 'voucher', ?)
+  `);
+
+  const lastV = wrapper.prepare(`
+    SELECT voucher_number FROM fee_vouchers WHERE voucher_number LIKE 'FV-2026-%'
+    ORDER BY id DESC LIMIT 1
+  `).get();
+  let vNum = 1;
+  if (lastV) {
+    const m = lastV.voucher_number.match(/(\d+)$/);
+    if (m) vNum = parseInt(m[1], 10) + 1;
+  }
+
+  const tx = wrapper.transaction(() => {
+    for (const st of students) {
+      const amount = feeByCode[st.class_code] || 7500;
+      const months = [
+        { month: 7, year: 2026, due: '2026-07-10', label: '7/2026' },
+        { month: 8, year: 2026, due: '2026-08-10', label: '8/2026' }
+      ];
+      let arrearsSum = 0;
+      for (const mo of months) {
+        const exists = wrapper.prepare(`
+          SELECT id FROM fee_vouchers
+          WHERE student_id = ? AND fee_month = ? AND fee_year = ? AND session_id = ?
+            AND status != 'Cancelled'
+        `).get(st.student_id, mo.month, mo.year, st.session_id);
+        if (exists) {
+          const rem = wrapper.prepare('SELECT remaining_balance FROM fee_vouchers WHERE id = ?').get(exists.id);
+          arrearsSum += Number(rem?.remaining_balance || 0);
+          continue;
+        }
+        const voucherNumber = `FV-2026-${String(vNum).padStart(6, '0')}`;
+        vNum += 1;
+        const vid = vIns.run(
+          voucherNumber, st.student_id, st.enrollment_id, st.session_id, st.class_id,
+          mo.month, mo.year, mo.due, amount, amount, amount
+        ).lastInsertRowid;
+        viIns.run(vid, 'Tuition Fee', Math.round(amount * 0.73));
+        viIns.run(vid, 'Transport', Math.round(amount * 0.2));
+        viIns.run(vid, 'Lab Fee', amount - Math.round(amount * 0.73) - Math.round(amount * 0.2));
+        ledIns.run(
+          st.student_id, mo.due,
+          `Fee voucher ${voucherNumber} for ${mo.label}`,
+          amount, amount, vid
+        );
+        arrearsSum += amount;
+      }
+
+      // Attach arrears onto latest Sep (or current) voucher for this student
+      const sep = wrapper.prepare(`
+        SELECT id, current_fee, paid_amount, discount FROM fee_vouchers
+        WHERE student_id = ? AND session_id = ? AND fee_month = 9 AND fee_year = 2026
+          AND status != 'Cancelled'
+        ORDER BY id DESC LIMIT 1
+      `).get(st.student_id, st.session_id);
+
+      if (sep && arrearsSum > 0) {
+        const current = Number(sep.current_fee) || 0;
+        const paid = Number(sep.paid_amount) || 0;
+        const totalPayable = current + arrearsSum;
+        const remaining = Math.max(0, totalPayable - paid);
+        const status = paid <= 0 ? 'Unpaid' : (remaining <= 0 ? 'Paid' : 'Partially Paid');
+        wrapper.prepare(`
+          UPDATE fee_vouchers
+          SET previous_balance = ?, total_payable = ?, remaining_balance = ?, status = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `).run(arrearsSum, totalPayable, remaining, status, sep.id);
+      }
+    }
+
+    wrapper.prepare(`
+      INSERT INTO settings (key, value) VALUES ('arrears_sample_seeded', '1')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+  });
   tx();
 }
 

@@ -24,7 +24,29 @@ function wrap(fn) {
 }
 
 function registerHandlers(ipcMain, ctx) {
-  const { getMainWindow, dialog } = ctx;
+  const { getMainWindow, dialog, userDataPath } = ctx;
+  const path = require('path');
+  const fs = require('fs');
+
+  const receiptsDir = () => {
+    const dir = path.join(userDataPath, 'challan-receipts');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  };
+
+  const mimeFor = (ext) => {
+    const e = String(ext || '').toLowerCase();
+    if (e === '.png') return 'image/png';
+    if (e === '.webp') return 'image/webp';
+    if (e === '.gif') return 'image/gif';
+    return 'image/jpeg';
+  };
+
+  const toDataUrl = (filePath) => {
+    const ext = path.extname(filePath);
+    const buf = fs.readFileSync(filePath);
+    return `data:${mimeFor(ext)};base64,${buf.toString('base64')}`;
+  };
 
   // Auth
   ipcMain.handle('auth:login', wrap((_, creds) => auth.login(creds)));
@@ -92,8 +114,42 @@ function registerHandlers(ipcMain, ctx) {
 
   // Payments
   ipcMain.handle('payments:collect', wrap((_, data) => payments.collect(data)));
+  ipcMain.handle('payments:verifyBank', wrap((_, data) => payments.verifyBankChallan(data)));
   ipcMain.handle('payments:list', wrap((_, f) => payments.list(f || {})));
   ipcMain.handle('payments:byVoucher', wrap((_, id) => payments.byVoucher(id)));
+
+  ipcMain.handle('payments:pickChallanImage', wrap(async () => {
+    const win = getMainWindow();
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Upload Paid Bank Challan Image',
+      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+      properties: ['openFile']
+    });
+    if (result.canceled || !result.filePaths.length) {
+      return { cancelled: true };
+    }
+    const src = result.filePaths[0];
+    const ext = path.extname(src).toLowerCase() || '.jpg';
+    const allowed = ['.jpg', '.jpeg', '.png', '.webp'];
+    if (!allowed.includes(ext)) throw new Error('Only JPG, PNG or WEBP images are allowed');
+
+    const fileName = `challan-${Date.now()}${ext === '.jpeg' ? '.jpg' : ext}`;
+    const dest = path.join(receiptsDir(), fileName);
+    fs.copyFileSync(src, dest);
+    return {
+      cancelled: false,
+      fileName,
+      dataUrl: toDataUrl(dest)
+    };
+  }));
+
+  ipcMain.handle('payments:getChallanImage', wrap((_, fileName) => {
+    if (!fileName) throw new Error('Image not found');
+    const safe = path.basename(String(fileName));
+    const filePath = path.join(receiptsDir(), safe);
+    if (!fs.existsSync(filePath)) throw new Error('Challan image file missing');
+    return { fileName: safe, dataUrl: toDataUrl(filePath) };
+  }));
 
   // Ledger
   ipcMain.handle('ledger:get', wrap((_, id) => ledger.get(id)));

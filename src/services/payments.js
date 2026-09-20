@@ -5,7 +5,7 @@ const { roundMoney, computeOutstanding, determineVoucherStatus } = require('./ca
 function collect(data) {
   requireAuth();
   const {
-    voucher_id, amount, payment_method, payment_date, reference_number, remarks
+    voucher_id, amount, payment_method, payment_date, reference_number, remarks, challan_image
   } = data;
 
   if (!voucher_id || !amount || !payment_method || !payment_date) {
@@ -37,11 +37,14 @@ function collect(data) {
     }
 
     const result = db.prepare(`
-      INSERT INTO payments (voucher_id, student_id, amount, payment_method, payment_date, reference_number, collected_by, remarks)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO payments (
+        voucher_id, student_id, amount, payment_method, payment_date,
+        reference_number, collected_by, remarks, challan_image
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       voucher_id, voucher.student_id, payAmount, payment_method, payment_date,
-      reference_number || null, user?.id || null, remarks || null
+      reference_number || null, user?.id || null, remarks || null, challan_image || null
     );
     const paymentId = result.lastInsertRowid;
 
@@ -82,6 +85,37 @@ function collect(data) {
   return { success: true, ...result };
 }
 
+/** After bank deposit: upload paid challan image → verify → mark voucher Paid */
+function verifyBankChallan(data) {
+  requireAuth();
+  const { voucher_id, payment_date, reference_number, challan_image, remarks } = data || {};
+
+  if (!voucher_id) throw new Error('Voucher is required');
+  if (!challan_image) throw new Error('Paid challan image is required');
+  if (!payment_date) throw new Error('Payment date is required');
+
+  const db = getDb();
+  const voucher = db.prepare('SELECT * FROM fee_vouchers WHERE id = ?').get(voucher_id);
+  if (!voucher) throw new Error('Voucher not found');
+  if (voucher.status === 'Cancelled') throw new Error('Cannot verify a cancelled voucher');
+
+  const currentPaid = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE voucher_id = ?
+  `).get(voucher_id).total;
+  const remaining = computeOutstanding(voucher.total_payable, currentPaid);
+  if (remaining <= 0) throw new Error('This voucher is already fully paid');
+
+  return collect({
+    voucher_id,
+    amount: remaining,
+    payment_method: 'Bank',
+    payment_date,
+    reference_number: reference_number || null,
+    remarks: remarks || 'Bank challan verified — marked paid',
+    challan_image
+  });
+}
+
 function list(filters = {}) {
   requireAuth();
   let sql = `
@@ -113,4 +147,4 @@ function byVoucher(voucherId) {
   `).all(voucherId);
 }
 
-module.exports = { collect, list, byVoucher };
+module.exports = { collect, verifyBankChallan, list, byVoucher };

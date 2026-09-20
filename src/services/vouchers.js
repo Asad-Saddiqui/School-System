@@ -391,7 +391,9 @@ function getChallan(voucherId) {
   }));
 
   const arrearsTotal = roundMoney(arrears.reduce((s, r) => s + r.arrear, 0));
-  const arrearAmount = roundMoney(v.previous_balance > 0 ? v.previous_balance : arrearsTotal);
+  const arrearAmount = arrearsTotal > 0
+    ? arrearsTotal
+    : roundMoney(v.previous_balance || 0);
 
   const monthlyItems = (v.items || []).filter((i) => i.frequency === 'Monthly');
   const yearlyItems = (v.items || []).filter((i) =>
@@ -402,8 +404,15 @@ function getChallan(voucherId) {
     : roundMoney(Number(v.current_fee) + Number(v.discount));
   const annualFee = roundMoney(yearlyItems.reduce((s, i) => s + Number(i.amount || 0), 0));
   const discount = roundMoney(v.discount);
-  const payable = roundMoney(v.remaining_balance > 0 ? v.remaining_balance : v.total_payable);
 
+  // Current month net (what this voucher charges before prior arrears)
+  const currentNet = roundMoney(Number(v.current_fee) || Math.max(0, monthlyFee - discount));
+  // Amount still due on THIS voucher for current month only
+  const currentRemaining = roundMoney(
+    Math.max(0, currentNet - Number(v.paid_amount || 0))
+  );
+  // Challan total = current remaining + prior unpaid months
+  const payable = roundMoney(currentRemaining + arrearAmount);
   const settings = getSettingsMap();
   const lateEnabled = settings.late_fee_enabled === 'true';
   const lateFee = lateEnabled ? roundMoney(Number(settings.late_fee_amount) || 0) : 0;

@@ -171,11 +171,15 @@ Pages.collection = {
         (r) => `
           <button class="btn btn-ghost btn-sm" data-challan="${r.id}">Challan</button>
           ${r.remaining_balance > 0
-            ? `<button class="btn btn-primary btn-sm" data-pay="${r.id}">Collect</button>` : ''}
+            ? `<button class="btn btn-secondary btn-sm" data-bank="${r.id}">Bank Verify</button>
+               <button class="btn btn-primary btn-sm" data-pay="${r.id}">Collect</button>` : ''}
         `
       );
       root.querySelectorAll('[data-pay]').forEach((b) => {
         b.onclick = () => openCollect(Number(b.dataset.pay));
+      });
+      root.querySelectorAll('[data-bank]').forEach((b) => {
+        b.onclick = () => openBankVerify(Number(b.dataset.bank));
       });
       root.querySelectorAll('[data-challan]').forEach((b) => {
         b.onclick = async () => {
@@ -183,6 +187,85 @@ Pages.collection = {
           catch (e) { Utils.toast(e.message, 'error'); }
         };
       });
+    };
+
+    const viewChallanImage = async (fileName) => {
+      try {
+        const img = await Utils.api(window.api.payments.getChallanImage, fileName);
+        const m = Components.openModal({
+          title: 'Paid Challan Image',
+          wide: true,
+          body: `<div class="challan-img-preview"><img src="${img.dataUrl}" alt="Paid challan" /></div>`,
+          footer: `<button class="btn btn-secondary" id="f-close">Close</button>`
+        });
+        m.el.querySelector('#f-close').onclick = m.close;
+      } catch (e) { Utils.toast(e.message, 'error'); }
+    };
+
+    const openBankVerify = async (id) => {
+      const v = await Utils.api(window.api.vouchers.get, id);
+      let selectedImage = null;
+      const modal = Components.openModal({
+        title: `Bank Challan Verify — ${v.voucher_number}`,
+        wide: true,
+        body: `
+          <p class="muted" style="margin:0 0 12px">Bank mein jama hone ke baad paid challan ki <strong>image</strong> upload karein, verify karein, phir Paid mark hoga.</p>
+          <div class="stat-grid">
+            <div class="stat-card"><div class="label">Student</div><div class="value" style="font-size:1rem">${Utils.esc(v.student_name)}</div></div>
+            <div class="stat-card"><div class="label">Fee Month</div><div class="value" style="font-size:1rem">${Utils.monthName(v.fee_month)} ${v.fee_year}</div></div>
+            <div class="stat-card danger"><div class="label">Amount to Mark Paid</div><div class="value">${Utils.money(v.remaining_balance)}</div></div>
+          </div>
+          <div class="form-row cols-2">
+            <div class="form-group"><label>Payment Date <span class="req">*</span></label>
+              <input id="b-date" type="date" value="${Utils.today()}" /></div>
+            <div class="form-group"><label>Bank Reference (optional)</label>
+              <input id="b-ref" placeholder="Slip / transaction #" /></div>
+          </div>
+          <div class="challan-upload-box">
+            <div class="challan-upload-actions">
+              <button type="button" class="btn btn-primary" id="b-upload">Upload Challan Image</button>
+              <span class="muted" id="b-file-label">No image selected</span>
+            </div>
+            <div class="challan-img-preview empty" id="b-preview">
+              <span>Paid challan image preview</span>
+            </div>
+          </div>
+        `,
+        footer: `<button class="btn btn-secondary" id="f-cancel">Cancel</button>
+                 <button class="btn btn-primary" id="f-verify" disabled>Verify &amp; Mark Paid</button>`
+      });
+
+      const preview = modal.el.querySelector('#b-preview');
+      const fileLabel = modal.el.querySelector('#b-file-label');
+      const verifyBtn = modal.el.querySelector('#f-verify');
+
+      modal.el.querySelector('#b-upload').onclick = async () => {
+        try {
+          const res = await Utils.api(window.api.payments.pickChallanImage);
+          if (res.cancelled) return;
+          selectedImage = res.fileName;
+          fileLabel.textContent = res.fileName;
+          preview.classList.remove('empty');
+          preview.innerHTML = `<img src="${res.dataUrl}" alt="Challan preview" />`;
+          verifyBtn.disabled = false;
+        } catch (e) { Utils.toast(e.message, 'error'); }
+      };
+
+      modal.el.querySelector('#f-cancel').onclick = modal.close;
+      verifyBtn.onclick = async () => {
+        if (!selectedImage) return Utils.toast('Please upload challan image first', 'warning');
+        try {
+          await Utils.api(window.api.payments.verifyBank, {
+            voucher_id: id,
+            payment_date: modal.el.querySelector('#b-date').value,
+            reference_number: modal.el.querySelector('#b-ref').value.trim() || null,
+            challan_image: selectedImage
+          });
+          Utils.toast('Challan verified — voucher marked Paid');
+          modal.close();
+          load();
+        } catch (e) { Utils.toast(e.message, 'error'); }
+      };
     };
 
     const openCollect = async (id) => {
@@ -227,11 +310,16 @@ Pages.collection = {
             { key: 'reference_number', label: 'Reference' },
             { key: 'collected_by_name', label: 'Collected By' },
             { key: 'remarks', label: 'Remarks' }
-          ], v.payments)}
+          ], v.payments, (r) => r.challan_image
+            ? `<button class="btn btn-ghost btn-sm" data-img="${Utils.esc(r.challan_image)}">View Image</button>`
+            : '')}
         `,
         footer: `<button class="btn btn-secondary" id="f-challan">Print Challan</button>
                  <button class="btn btn-secondary" id="f-cancel">Cancel</button>
                  <button class="btn btn-primary" id="f-save">Record Payment</button>`
+      });
+      modal.el.querySelectorAll('[data-img]').forEach((b) => {
+        b.onclick = () => viewChallanImage(b.dataset.img);
       });
       modal.el.querySelector('#f-challan').onclick = async () => {
         try { await Challan.printByVoucherId(id); }
@@ -296,7 +384,23 @@ Pages.payments = {
         { key: 'amount', label: 'Amount', num: true, render: (r) => Utils.money(r.amount) },
         { key: 'reference_number', label: 'Reference' },
         { key: 'collected_by_name', label: 'Collected By' }
-      ], rows);
+      ], rows, (r) => r.challan_image
+        ? `<button class="btn btn-ghost btn-sm" data-img="${Utils.esc(r.challan_image)}">View Image</button>`
+        : '');
+      root.querySelectorAll('[data-img]').forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const img = await Utils.api(window.api.payments.getChallanImage, b.dataset.img);
+            const m = Components.openModal({
+              title: 'Paid Challan Image',
+              wide: true,
+              body: `<div class="challan-img-preview"><img src="${img.dataUrl}" alt="Paid challan" /></div>`,
+              footer: `<button class="btn btn-secondary" id="f-close">Close</button>`
+            });
+            m.el.querySelector('#f-close').onclick = m.close;
+          } catch (e) { Utils.toast(e.message, 'error'); }
+        };
+      });
     };
     root.querySelector('#btn-filter').onclick = load;
     root.querySelector('#btn-export').onclick = () => Utils.exportCsv('payments.csv', rows);

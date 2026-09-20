@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS payments (
   reference_number TEXT,
   collected_by INTEGER REFERENCES users(id),
   remarks TEXT,
+  challan_image TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
