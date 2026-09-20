@@ -411,16 +411,61 @@ Pages.audit = {
 Pages.backup = {
   title: 'Backup & Restore',
   async render(root) {
+    let meta = { confirmPhrase: 'DELETE DATA', hintLabel: 'Master recovery key' };
+    try { meta = await Utils.api(window.api.backup.clearMeta); } catch (_) {}
+
     root.innerHTML = `
-      <div class="page-header"><div><p>Create a full SQLite database backup or restore from a previous backup.</p></div></div>
-      <div class="panel" style="max-width:520px">
-        <p style="color:var(--text-muted);margin-bottom:16px">Backup creates a complete copy of the school database. Restore replaces the current database — a confirmation is required.</p>
-        <div class="btn-group">
+      <div class="page-header">
+        <div><p>Backup, restore, or safely clear test data while keeping your initial setup.</p></div>
+      </div>
+
+      <div class="guide-grid">
+        <div class="panel">
+          <div class="section-title">Database Backup</div>
+          <p class="muted" style="margin:0 0 14px">Save a full copy of the SQLite database to any folder. Use this before major changes.</p>
           <button class="btn btn-primary" id="btn-backup">Backup Database</button>
+        </div>
+
+        <div class="panel">
+          <div class="section-title">Restore Database</div>
+          <div class="alert alert-warning">
+            <strong>Warning:</strong> Restore replaces the <em>entire</em> current database with a backup file.
+            Your live students, vouchers, and payments will be overwritten. This cannot be undone easily —
+            a safety copy is saved automatically as <code>.pre-restore.bak</code>.
+          </div>
           <button class="btn btn-danger" id="btn-restore">Restore Database</button>
         </div>
       </div>
+
+      <div class="panel danger-panel" style="margin-top:16px">
+        <div class="section-title">Remove All Data (Keep Initial Setup)</div>
+        <div class="alert alert-danger">
+          <strong>Danger — Permanent delete</strong>
+          <ul class="alert-list">
+            <li>Deletes students, enrollments, classes, sessions</li>
+            <li>Deletes fee structures, discounts, vouchers, payments, ledger</li>
+            <li>Deletes audit logs and uploaded bank challan images</li>
+            <li><strong>Keeps:</strong> administrator users, institute settings, and initial setup</li>
+          </ul>
+          <p style="margin:10px 0 0">Use this only to wipe <strong>test / sample data</strong> before going live. Take a backup first.</p>
+        </div>
+
+        <div class="form-row cols-2" style="margin-top:14px">
+          <div class="form-group">
+            <label>Type <code>${Utils.esc(meta.confirmPhrase)}</code> to confirm <span class="req">*</span></label>
+            <input id="clr-phrase" type="text" autocomplete="off" placeholder="${Utils.esc(meta.confirmPhrase)}" />
+          </div>
+          <div class="form-group">
+            <label>${Utils.esc(meta.hintLabel)} <span class="req">*</span></label>
+            <input id="clr-hint" type="password" autocomplete="off" placeholder="Enter master recovery key" />
+            <span class="field-hint">Required security hint — same key used when recovery question is missing.</span>
+          </div>
+        </div>
+        <button class="btn btn-danger" id="btn-clear">Remove All Data</button>
+        <div id="clr-msg" class="form-error hidden" style="margin-top:12px"></div>
+      </div>
     `;
+
     document.getElementById('btn-backup').onclick = async () => {
       try {
         const res = await Utils.api(window.api.backup.create);
@@ -428,13 +473,45 @@ Pages.backup = {
         Utils.toast(`Backup saved: ${res.path}`);
       } catch (e) { Utils.toast(e.message, 'error'); }
     };
+
     document.getElementById('btn-restore').onclick = async () => {
+      const ok = await Utils.confirmDialog(
+        'Restore will replace ALL current data with the selected backup. Continue?'
+      );
+      if (!ok) return;
       try {
         const res = await Utils.api(window.api.backup.restore);
         if (res.cancelled) return;
         Utils.toast('Database restored. Reloading…');
         setTimeout(() => location.reload(), 800);
       } catch (e) { Utils.toast(e.message, 'error'); }
+    };
+
+    document.getElementById('btn-clear').onclick = async () => {
+      const err = document.getElementById('clr-msg');
+      err.classList.add('hidden');
+      const phrase = document.getElementById('clr-phrase').value;
+      const masterKey = document.getElementById('clr-hint').value;
+
+      const ok = await Utils.confirmDialog(
+        'This will permanently delete students, fees, vouchers and payments. Admin users and institute setup will remain. Continue?'
+      );
+      if (!ok) return;
+
+      try {
+        const res = await Utils.api(window.api.backup.clearData, {
+          confirmPhrase: phrase,
+          masterKey
+        });
+        Utils.toast(res.message || 'Data cleared');
+        document.getElementById('clr-phrase').value = '';
+        document.getElementById('clr-hint').value = '';
+        setTimeout(() => location.reload(), 900);
+      } catch (e) {
+        err.textContent = e.message;
+        err.classList.remove('hidden');
+        Utils.toast(e.message, 'error');
+      }
     };
   }
 };

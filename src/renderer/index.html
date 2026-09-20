@@ -24,78 +24,116 @@
   </div>
 
   <div class="app-body">
+    <!-- Shared splash-style background for splash / setup / login -->
+    <div id="auth-bg" class="auth-bg" aria-hidden="true">
+      <div class="splash-aurora">
+        <span class="splash-orb o1"></span>
+        <span class="splash-orb o2"></span>
+        <span class="splash-orb o3"></span>
+        <span class="splash-grid"></span>
+      </div>
+    </div>
+
+    <!-- Splash -->
+    <div id="splash-screen" class="splash-screen" aria-hidden="false">
+      <div class="splash-core">
+        <div class="splash-ring r1"></div>
+        <div class="splash-ring r2"></div>
+        <div class="splash-ring r3"></div>
+        <div class="splash-logo-wrap">
+          <img class="splash-logo" src="assets/logo.png" alt="Sky Link" />
+        </div>
+      </div>
+      <div class="splash-copy">
+        <h1 class="splash-title">Sky Link Institute</h1>
+        <p class="splash-sub">Of Technology Muzaffarabad</p>
+        <p class="splash-tag">Student &amp; Fee Management System</p>
+        <div class="splash-progress" aria-hidden="true"><span class="splash-progress-bar"></span></div>
+      </div>
+    </div>
+
     <!-- First-time setup -->
-    <div id="setup-screen" class="login-screen hidden">
+    <div id="setup-screen" class="login-screen auth-enter hidden">
       <div class="login-card setup-card">
         <div class="login-brand">
           <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
           <h1>Initial Setup</h1>
           <p>Sky Link Institute Of Technology Muzaffarabad</p>
         </div>
+        <div class="setup-steps" aria-hidden="true">
+          <span class="setup-step-dot active" id="su-dot-1"></span>
+          <span class="setup-step-line"></span>
+          <span class="setup-step-dot" id="su-dot-2"></span>
+        </div>
         <form id="setup-form" autocomplete="off">
-          <div class="section-title">Institute</div>
-          <div class="form-group">
-            <label for="su-school">Institute Name <span class="req">*</span></label>
-            <input id="su-school" type="text" required />
-          </div>
-          <div class="form-row cols-2">
+          <div id="su-step-1" class="setup-pane">
+            <div class="section-title">Step 1 — Institute</div>
             <div class="form-group">
-              <label for="su-code">Short Code</label>
-              <input id="su-code" type="text" />
+              <label for="su-school">Institute Name <span class="req">*</span></label>
+              <input id="su-school" type="text" required />
+            </div>
+            <div class="form-row cols-2">
+              <div class="form-group">
+                <label for="su-code">Short Code</label>
+                <input id="su-code" type="text" />
+              </div>
+              <div class="form-group">
+                <label for="su-phone">Phone</label>
+                <input id="su-phone" type="text" />
+              </div>
             </div>
             <div class="form-group">
-              <label for="su-phone">Phone</label>
-              <input id="su-phone" type="text" />
+              <label for="su-address">Address</label>
+              <input id="su-address" type="text" />
             </div>
-          </div>
-          <div class="form-group">
-            <label for="su-address">Address</label>
-            <input id="su-address" type="text" />
+            <div id="setup-error-1" class="form-error hidden"></div>
+            <button type="button" class="btn btn-primary btn-block" id="su-next">Continue</button>
           </div>
 
-          <div class="section-title">Administrator Account</div>
-          <div class="form-group">
-            <label for="su-fullname">Full Name <span class="req">*</span></label>
-            <input id="su-fullname" type="text" required placeholder="Your full name" />
-          </div>
-          <div class="form-group">
-            <label for="su-user">Username <span class="req">*</span></label>
-            <input id="su-user" type="text" required placeholder="admin" />
-          </div>
-          <div class="form-row cols-2">
+          <div id="su-step-2" class="setup-pane hidden">
+            <div class="section-title">Step 2 — Admin &amp; Recovery</div>
             <div class="form-group">
-              <label for="su-pass">Password <span class="req">*</span></label>
-              <input id="su-pass" type="password" required minlength="4" />
+              <label for="su-fullname">Full Name <span class="req">*</span></label>
+              <input id="su-fullname" type="text" placeholder="Your full name" />
             </div>
             <div class="form-group">
-              <label for="su-pass2">Confirm Password <span class="req">*</span></label>
-              <input id="su-pass2" type="password" required minlength="4" />
+              <label for="su-user">Username <span class="req">*</span></label>
+              <input id="su-user" type="text" placeholder="admin" />
+            </div>
+            <div class="form-row cols-2">
+              <div class="form-group">
+                <label for="su-pass">Password <span class="req">*</span></label>
+                <input id="su-pass" type="password" minlength="4" />
+              </div>
+              <div class="form-group">
+                <label for="su-pass2">Confirm <span class="req">*</span></label>
+                <input id="su-pass2" type="password" minlength="4" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="su-q">Recovery Question <span class="req">*</span></label>
+              <select id="su-q"></select>
+            </div>
+            <div class="form-group">
+              <label for="su-a">Your Answer <span class="req">*</span></label>
+              <input id="su-a" type="text" placeholder="Remember this answer" />
+            </div>
+            <label class="check-row">
+              <input type="checkbox" id="su-sample" />
+              <span>Load sample students &amp; fee data</span>
+            </label>
+            <div id="setup-error" class="form-error hidden"></div>
+            <div class="setup-actions">
+              <button type="button" class="btn btn-secondary" id="su-back">Back</button>
+              <button type="submit" class="btn btn-primary grow">Complete Setup</button>
             </div>
           </div>
-
-          <div class="section-title">Password Recovery</div>
-          <div class="form-group">
-            <label for="su-q">Recovery Question <span class="req">*</span></label>
-            <select id="su-q" required></select>
-          </div>
-          <div class="form-group">
-            <label for="su-a">Your Answer <span class="req">*</span></label>
-            <input id="su-a" type="text" required placeholder="Remember this answer" />
-          </div>
-
-          <label class="check-row">
-            <input type="checkbox" id="su-sample" />
-            <span>Load sample students &amp; fee data (for testing)</span>
-          </label>
-
-          <div id="setup-error" class="form-error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-block">Complete Setup &amp; Sign In</button>
         </form>
       </div>
     </div>
 
     <!-- Login -->
-    <div id="login-screen" class="login-screen hidden">
+    <div id="login-screen" class="login-screen auth-enter hidden">
       <div class="login-card">
         <div class="login-brand">
           <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
@@ -121,12 +159,12 @@
     </div>
 
     <!-- Forgot password -->
-    <div id="forgot-screen" class="login-screen hidden">
+    <div id="forgot-screen" class="login-screen auth-enter hidden">
       <div class="login-card">
         <div class="login-brand">
           <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
           <h1>Reset Password</h1>
-          <p>Answer your recovery question</p>
+          <p id="fg-brand-sub">Answer your recovery question</p>
         </div>
         <form id="forgot-form" autocomplete="off">
           <div class="form-group" id="fg-step-user">
@@ -135,9 +173,10 @@
           </div>
           <div id="fg-step-reset" class="hidden">
             <div class="recovery-q" id="fg-question"></div>
+            <p class="muted hidden" id="fg-hint" style="margin:0 0 10px"></p>
             <div class="form-group">
-              <label for="fg-answer">Your Answer</label>
-              <input id="fg-answer" type="text" />
+              <label for="fg-answer" id="fg-answer-label">Your Answer</label>
+              <input id="fg-answer" type="password" autocomplete="off" />
             </div>
             <div class="form-group">
               <label for="fg-pass">New Password</label>
@@ -198,6 +237,7 @@
   <script src="js/pages/fee-structures.js"></script>
   <script src="js/pages/discounts.js"></script>
   <script src="js/pages/reports.js"></script>
+  <script src="js/pages/guide.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

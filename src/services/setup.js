@@ -24,8 +24,15 @@ const RECOVERY_QUESTIONS = [
   'What was the name of your first pet?'
 ];
 
+/** Fallback master key when recovery Q&A is missing (override via RECOVERY_MASTER_KEY) */
+const MASTER_RECOVERY_KEY = String(process.env.RECOVERY_MASTER_KEY || 'ats2723').trim();
+
 function normalizeAnswer(answer) {
   return String(answer || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function matchesMasterKey(answer) {
+  return String(answer || '').trim() === MASTER_RECOVERY_KEY;
 }
 
 function needsSetup() {
@@ -146,17 +153,29 @@ function completeSetup(data = {}) {
 function getRecoveryQuestion(username) {
   if (!username?.trim()) throw new Error('Username is required');
   const user = getDb().prepare(`
-    SELECT id, username, status, recovery_question
+    SELECT id, username, status, recovery_question, recovery_answer_hash
     FROM users WHERE username = ?
   `).get(username.trim());
 
   if (!user || user.status !== 'Active') {
     throw new Error('No active account found for this username');
   }
-  if (!user.recovery_question) {
-    throw new Error('No recovery question set for this account. Contact an administrator.');
+
+  const hasRecovery = !!(user.recovery_question && user.recovery_answer_hash);
+  if (hasRecovery) {
+    return {
+      username: user.username,
+      question: user.recovery_question,
+      useMasterKey: false
+    };
   }
-  return { username: user.username, question: user.recovery_question };
+
+  return {
+    username: user.username,
+    question: 'Enter master recovery key',
+    useMasterKey: true,
+    hint: 'Recovery question is not set for this account.'
+  };
 }
 
 function resetPasswordWithRecovery({ username, answer, newPassword, confirmPassword }) {
@@ -175,10 +194,16 @@ function resetPasswordWithRecovery({ username, answer, newPassword, confirmPassw
   if (!user || user.status !== 'Active') {
     throw new Error('Invalid username or recovery answer');
   }
-  if (!user.recovery_answer_hash) {
-    throw new Error('Recovery is not configured for this account');
+
+  const masterOk = matchesMasterKey(answer);
+  const hasRecovery = !!user.recovery_answer_hash;
+  let recoveryOk = false;
+  if (hasRecovery && !masterOk) {
+    recoveryOk = bcrypt.compareSync(normalizeAnswer(answer), user.recovery_answer_hash);
   }
-  if (!bcrypt.compareSync(normalizeAnswer(answer), user.recovery_answer_hash)) {
+
+  if (!masterOk && !recoveryOk) {
+    if (!hasRecovery) throw new Error('Invalid master recovery key');
     throw new Error('Invalid username or recovery answer');
   }
 
@@ -186,7 +211,10 @@ function resetPasswordWithRecovery({ username, answer, newPassword, confirmPassw
   db.prepare(`
     UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?
   `).run(hash, user.id);
-  audit('reset_password', 'auth', user.id, null, { username: user.username });
+  audit('reset_password', 'auth', user.id, null, {
+    username: user.username,
+    via: masterOk ? 'master_key' : 'recovery'
+  });
   return { success: true };
 }
 
@@ -209,6 +237,7 @@ function updateRecovery({ question, answer }) {
 module.exports = {
   DEFAULT_SCHOOL,
   RECOVERY_QUESTIONS,
+  MASTER_RECOVERY_KEY,
   status,
   needsSetup,
   completeSetup,

@@ -191,6 +191,14 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('backup:restore', wrap(async () => {
     return backup.restoreBackup(dialog, getMainWindow());
   }));
+  ipcMain.handle('backup:clearData', wrap((_, data) => {
+    const dir = path.join(userDataPath, 'challan-receipts');
+    return backup.clearTestData(data || {}, dir);
+  }));
+  ipcMain.handle('backup:clearMeta', wrap(() => ({
+    confirmPhrase: backup.CONFIRM_PHRASE,
+    hintLabel: 'Master recovery key (same as forgot-password fallback)'
+  })));
 }
 
 module.exports = { registerHandlers };

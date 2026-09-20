@@ -1,6 +1,11 @@
 const fs = require('fs');
-const { getDbPath, closeDatabase, reopenDatabase, persist } = require('../database/db');
-const { requireRole, audit } = require('./helpers');
+const path = require('path');
+const { getDbPath, getDb, closeDatabase, reopenDatabase, persist } = require('../database/db');
+const { requireRole, audit, getCurrentUser } = require('./helpers');
+
+/** Same master key used for forgot-password fallback */
+const MASTER_KEY = String(process.env.RECOVERY_MASTER_KEY || 'ats2723').trim();
+const CONFIRM_PHRASE = 'DELETE DATA';
 
 async function createBackup(dialog, BrowserWindow) {
   requireRole('Administrator');
@@ -71,4 +76,91 @@ async function restoreBackup(dialog, BrowserWindow) {
   }
 }
 
-module.exports = { createBackup, restoreBackup };
+/**
+ * Remove all operational / test data.
+ * Keeps: users (admin accounts), settings (institute profile + setup_completed).
+ */
+function clearTestData({ confirmPhrase, masterKey }, receiptsDir) {
+  requireRole('Administrator');
+
+  if (String(confirmPhrase || '').trim().toUpperCase() !== CONFIRM_PHRASE) {
+    throw new Error(`Type exactly "${CONFIRM_PHRASE}" to confirm`);
+  }
+  if (String(masterKey || '').trim() !== MASTER_KEY) {
+    throw new Error('Invalid master recovery key (hint)');
+  }
+
+  const db = getDb();
+  const before = {
+    students: db.prepare('SELECT COUNT(*) AS c FROM students').get().c,
+    vouchers: db.prepare('SELECT COUNT(*) AS c FROM fee_vouchers').get().c,
+    payments: db.prepare('SELECT COUNT(*) AS c FROM payments').get().c,
+    sessions: db.prepare('SELECT COUNT(*) AS c FROM academic_sessions').get().c
+  };
+
+  const tx = db.transaction(() => {
+    // Child → parent order
+    db.exec(`
+      DELETE FROM payments;
+      DELETE FROM student_ledger;
+      DELETE FROM fee_voucher_items;
+      DELETE FROM fee_vouchers;
+      DELETE FROM fee_assignment_items;
+      DELETE FROM fee_assignments;
+      DELETE FROM fee_components;
+      DELETE FROM fee_structures;
+      DELETE FROM student_discounts;
+      DELETE FROM student_enrollments;
+      DELETE FROM students;
+      DELETE FROM classes;
+      DELETE FROM academic_sessions;
+      DELETE FROM audit_logs;
+      DELETE FROM sequences;
+    `);
+
+    // Allow sample seed again later; never touch setup_completed / school profile
+    db.prepare(`
+      INSERT INTO settings (key, value) VALUES ('demo_data_seeded', '0')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+    db.prepare(`
+      INSERT INTO settings (key, value) VALUES ('arrears_sample_seeded', '0')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+  });
+
+  tx();
+  persist();
+
+  // Clear uploaded challan receipt images
+  let receiptsCleared = 0;
+  if (receiptsDir && fs.existsSync(receiptsDir)) {
+    for (const name of fs.readdirSync(receiptsDir)) {
+      try {
+        fs.unlinkSync(path.join(receiptsDir, name));
+        receiptsCleared += 1;
+      } catch (_) { /* ignore locked files */ }
+    }
+  }
+
+  const user = getCurrentUser();
+  audit('clear_test_data', 'administration', user?.id || null, before, {
+    receiptsCleared,
+    kept: 'users + settings (initial setup)'
+  });
+
+  return {
+    success: true,
+    removed: before,
+    receiptsCleared,
+    message: 'All test / operational data removed. Institute setup and admin users were kept.'
+  };
+}
+
+module.exports = {
+  createBackup,
+  restoreBackup,
+  clearTestData,
+  CONFIRM_PHRASE,
+  MASTER_KEY
+};

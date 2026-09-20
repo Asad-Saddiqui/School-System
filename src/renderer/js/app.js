@@ -52,6 +52,12 @@ const App = (() => {
       page: 'reports'
     },
     {
+      id: 'guide',
+      label: 'User Guide',
+      roles: ['*'],
+      page: 'guide'
+    },
+    {
       id: 'administration',
       label: 'Administration',
       roles: ['Administrator'],
@@ -98,6 +104,7 @@ const App = (() => {
       fees: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="0"/><path d="M3 10h18"/><path d="M8 15h4"/></svg>',
       collection: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5c.6-1 1.5-1.5 2.5-1.5 1.4 0 2.5.9 2.5 2s-1.1 2-2.5 2h-1c-1.4 0-2.5.9-2.5 2s1.1 2 2.5 2c1 0 1.9-.5 2.5-1.5"/></svg>',
       reports: '<svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="M8 15v-4M12 15V8M16 15v-6"/></svg>',
+      guide: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="8" r="0.8" fill="currentColor"/></svg>',
       administration: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
     };
     const nav = document.getElementById('sidebar-nav');
@@ -189,6 +196,8 @@ const App = (() => {
 
   async function showApp(user) {
     currentUser = user;
+    document.getElementById('auth-bg')?.classList.add('hidden');
+    document.getElementById('splash-screen')?.classList.add('hidden');
     document.getElementById('setup-screen')?.classList.add('hidden');
     document.getElementById('forgot-screen')?.classList.add('hidden');
     document.getElementById('login-screen').classList.add('hidden');
@@ -196,6 +205,10 @@ const App = (() => {
     document.getElementById('user-badge').textContent = `${user.full_name} · ${user.role}`;
     buildNav();
     await navigate('dashboard');
+  }
+
+  function showAuthBg() {
+    document.getElementById('auth-bg')?.classList.remove('hidden');
   }
 
   function hideAuthScreens() {
@@ -207,13 +220,23 @@ const App = (() => {
   function showLogin() {
     currentUser = null;
     hideAuthScreens();
-    document.getElementById('login-screen').classList.remove('hidden');
+    showAuthBg();
+    const el = document.getElementById('login-screen');
+    el.classList.remove('hidden');
+    el.classList.remove('auth-enter');
+    void el.offsetWidth;
+    el.classList.add('auth-enter');
     document.getElementById('login-error')?.classList.add('hidden');
   }
 
   function showSetup(status) {
     hideAuthScreens();
-    document.getElementById('setup-screen').classList.remove('hidden');
+    showAuthBg();
+    const el = document.getElementById('setup-screen');
+    el.classList.remove('hidden');
+    el.classList.remove('auth-enter');
+    void el.offsetWidth;
+    el.classList.add('auth-enter');
     const d = status.defaults || {};
     document.getElementById('su-school').value = d.school_name || '';
     document.getElementById('su-code').value = d.school_short_code || '';
@@ -223,20 +246,79 @@ const App = (() => {
     qSel.innerHTML = (status.recoveryQuestions || []).map((q) =>
       `<option value="${Utils.esc(q)}">${Utils.esc(q)}</option>`
     ).join('');
+    setSetupStep(1);
+  }
+
+  function setSetupStep(step) {
+    const s1 = document.getElementById('su-step-1');
+    const s2 = document.getElementById('su-step-2');
+    const d1 = document.getElementById('su-dot-1');
+    const d2 = document.getElementById('su-dot-2');
+    const onStep1 = step === 1;
+    s1.classList.toggle('hidden', !onStep1);
+    s2.classList.toggle('hidden', onStep1);
+    d1.classList.toggle('active', true);
+    d2.classList.toggle('active', !onStep1);
+    document.getElementById('setup-error')?.classList.add('hidden');
+    document.getElementById('setup-error-1')?.classList.add('hidden');
   }
 
   function showForgot() {
     hideAuthScreens();
-    document.getElementById('forgot-screen').classList.remove('hidden');
+    showAuthBg();
+    const el = document.getElementById('forgot-screen');
+    el.classList.remove('hidden');
+    el.classList.remove('auth-enter');
+    void el.offsetWidth;
+    el.classList.add('auth-enter');
     document.getElementById('fg-step-user').classList.remove('hidden');
     document.getElementById('fg-step-reset').classList.add('hidden');
     document.getElementById('fg-submit').textContent = 'Continue';
     document.getElementById('forgot-form').dataset.step = 'user';
     document.getElementById('forgot-error').classList.add('hidden');
+    document.getElementById('fg-brand-sub').textContent = 'Answer your recovery question';
+    document.getElementById('fg-hint').classList.add('hidden');
     document.getElementById('fg-user').value = '';
     document.getElementById('fg-answer').value = '';
     document.getElementById('fg-pass').value = '';
     document.getElementById('fg-pass2').value = '';
+  }
+
+  function runSplashThen(next) {
+    const splash = document.getElementById('splash-screen');
+    if (!splash) return next();
+    splash.classList.remove('hidden', 'splash-exit');
+    // Minimum showcase time for animations
+    const minMs = 2800;
+    const started = Date.now();
+    const finish = () => {
+      const wait = Math.max(0, minMs - (Date.now() - started));
+      setTimeout(() => {
+        splash.classList.add('splash-exit');
+        setTimeout(() => {
+          splash.classList.add('hidden');
+          splash.setAttribute('aria-hidden', 'true');
+          next();
+        }, 700);
+      }, wait);
+    };
+    // Allow CSS animations to paint first
+    requestAnimationFrame(() => requestAnimationFrame(finish));
+  }
+
+  async function routeAfterSplash() {
+    try {
+      const status = await Utils.api(window.api.setup.status);
+      if (status.needsSetup) {
+        showSetup(status);
+        return;
+      }
+      const cur = await Utils.api(window.api.getCurrentUser);
+      if (cur.user) await showApp(cur.user);
+      else showLogin();
+    } catch (_) {
+      showLogin();
+    }
   }
 
   async function init() {
@@ -285,6 +367,18 @@ const App = (() => {
           const username = document.getElementById('fg-user').value.trim();
           const data = await Utils.api(window.api.recoveryQuestion, username);
           document.getElementById('fg-question').textContent = data.question;
+          document.getElementById('fg-answer-label').textContent =
+            data.useMasterKey ? 'Master Recovery Key' : 'Your Answer';
+          document.getElementById('fg-brand-sub').textContent = data.useMasterKey
+            ? 'Use master recovery key'
+            : 'Answer your recovery question';
+          const hint = document.getElementById('fg-hint');
+          if (data.hint) {
+            hint.textContent = data.hint;
+            hint.classList.remove('hidden');
+          } else {
+            hint.classList.add('hidden');
+          }
           document.getElementById('fg-step-user').classList.add('hidden');
           document.getElementById('fg-step-reset').classList.remove('hidden');
           document.getElementById('fg-submit').textContent = 'Reset Password';
@@ -306,6 +400,20 @@ const App = (() => {
         err.classList.remove('hidden');
       }
     };
+
+    document.getElementById('su-next').onclick = () => {
+      const err = document.getElementById('setup-error-1');
+      err.classList.add('hidden');
+      const school = document.getElementById('su-school').value.trim();
+      if (!school) {
+        err.textContent = 'Institute name is required';
+        err.classList.remove('hidden');
+        return;
+      }
+      setSetupStep(2);
+    };
+
+    document.getElementById('su-back').onclick = () => setSetupStep(1);
 
     document.getElementById('setup-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -338,18 +446,7 @@ const App = (() => {
       showLogin();
     };
 
-    try {
-      const status = await Utils.api(window.api.setup.status);
-      if (status.needsSetup) {
-        showSetup(status);
-        return;
-      }
-      const cur = await Utils.api(window.api.getCurrentUser);
-      if (cur.user) await showApp(cur.user);
-      else showLogin();
-    } catch (_) {
-      showLogin();
-    }
+    runSplashThen(() => { routeAfterSplash(); });
   }
 
   return { init, navigate };

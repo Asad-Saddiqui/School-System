@@ -24,7 +24,7 @@ html, body {
   font-weight: 700;
   cursor: pointer;
 }
-.toolbar .print { background: #0d9488; color: #fff; }
+.toolbar .print { background: #3040a0; color: #fff; }
 .toolbar .close { background: #eef1f6; color: #1a2332; }
 
 .page {

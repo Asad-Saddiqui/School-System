@@ -143,7 +143,9 @@ const api = {
   // Backup
   backup: {
     create: () => ipcRenderer.invoke('backup:create'),
-    restore: () => ipcRenderer.invoke('backup:restore')
+    restore: () => ipcRenderer.invoke('backup:restore'),
+    clearData: (data) => ipcRenderer.invoke('backup:clearData', data),
+    clearMeta: () => ipcRenderer.invoke('backup:clearMeta')
   },
 
   // Window controls (frameless)
