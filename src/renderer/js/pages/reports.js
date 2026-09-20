@@ -273,7 +273,7 @@ Pages.settings = {
           <div class="section-title" style="margin-top:8px">Challan / Bank Details</div>
           <div class="form-row">
             <div class="form-group"><label>School Short Code</label>
-              <input id="s-scode" value="${Utils.esc(settings.school_short_code || 'SLS-MZD')}" /></div>
+              <input id="s-scode" value="${Utils.esc(settings.school_short_code || 'SLIT-MZD')}" /></div>
             <div class="form-group"><label>Registration No.</label>
               <input id="s-reg" value="${Utils.esc(settings.school_reg_no || '')}" /></div>
           </div>
@@ -309,6 +309,20 @@ Pages.settings = {
           <div class="form-group"><label>Current Password</label><input id="p-cur" type="password" /></div>
           <div class="form-group"><label>New Password</label><input id="p-new" type="password" /></div>
           <button class="btn btn-secondary" id="btn-pass">Update Password</button>
+
+          <div class="section-title" style="margin-top:20px">Password Recovery</div>
+          <p class="muted" style="margin:0 0 12px">Used for Forgot Password on the sign-in screen.</p>
+          <div class="form-group"><label>Recovery Question</label>
+            <select id="r-q">
+              <option value="What is the name of your first school?">What is the name of your first school?</option>
+              <option value="What city were you born in?">What city were you born in?</option>
+              <option value="What is your favorite teacher's name?">What is your favorite teacher's name?</option>
+              <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
+              <option value="What was the name of your first pet?">What was the name of your first pet?</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Answer</label><input id="r-a" type="text" placeholder="Your secret answer" /></div>
+          <button class="btn btn-secondary" id="btn-recovery">Save Recovery</button>
         </div>
       </div>
     `;
@@ -343,6 +357,16 @@ Pages.settings = {
           newPassword: document.getElementById('p-new').value
         });
         Utils.toast('Password updated');
+      } catch (e) { Utils.toast(e.message, 'error'); }
+    };
+    document.getElementById('btn-recovery').onclick = async () => {
+      try {
+        await Utils.api(window.api.updateRecovery, {
+          question: document.getElementById('r-q').value,
+          answer: document.getElementById('r-a').value
+        });
+        Utils.toast('Recovery question saved');
+        document.getElementById('r-a').value = '';
       } catch (e) { Utils.toast(e.message, 'error'); }
     };
   }

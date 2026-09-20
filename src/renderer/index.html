@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
-  <title>Student & Fee Management System</title>
+  <title>Sky Link Institute Of Technology Muzaffarabad</title>
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
@@ -12,8 +12,8 @@
   <div class="titlebar" id="titlebar">
     <div class="titlebar-drag">
       <div class="titlebar-brand">
-        <span class="titlebar-mark">SF</span>
-        <span class="titlebar-text">Student & Fee Management System</span>
+        <img class="titlebar-logo" src="assets/logo.png" alt="" />
+        <span class="titlebar-text">Sky Link Institute Of Technology Muzaffarabad</span>
       </div>
     </div>
     <div class="titlebar-controls">
@@ -24,36 +24,146 @@
   </div>
 
   <div class="app-body">
-    <div id="login-screen" class="login-screen">
+    <!-- First-time setup -->
+    <div id="setup-screen" class="login-screen hidden">
+      <div class="login-card setup-card">
+        <div class="login-brand">
+          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
+          <h1>Initial Setup</h1>
+          <p>Sky Link Institute Of Technology Muzaffarabad</p>
+        </div>
+        <form id="setup-form" autocomplete="off">
+          <div class="section-title">Institute</div>
+          <div class="form-group">
+            <label for="su-school">Institute Name <span class="req">*</span></label>
+            <input id="su-school" type="text" required />
+          </div>
+          <div class="form-row cols-2">
+            <div class="form-group">
+              <label for="su-code">Short Code</label>
+              <input id="su-code" type="text" />
+            </div>
+            <div class="form-group">
+              <label for="su-phone">Phone</label>
+              <input id="su-phone" type="text" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="su-address">Address</label>
+            <input id="su-address" type="text" />
+          </div>
+
+          <div class="section-title">Administrator Account</div>
+          <div class="form-group">
+            <label for="su-fullname">Full Name <span class="req">*</span></label>
+            <input id="su-fullname" type="text" required placeholder="Your full name" />
+          </div>
+          <div class="form-group">
+            <label for="su-user">Username <span class="req">*</span></label>
+            <input id="su-user" type="text" required placeholder="admin" />
+          </div>
+          <div class="form-row cols-2">
+            <div class="form-group">
+              <label for="su-pass">Password <span class="req">*</span></label>
+              <input id="su-pass" type="password" required minlength="4" />
+            </div>
+            <div class="form-group">
+              <label for="su-pass2">Confirm Password <span class="req">*</span></label>
+              <input id="su-pass2" type="password" required minlength="4" />
+            </div>
+          </div>
+
+          <div class="section-title">Password Recovery</div>
+          <div class="form-group">
+            <label for="su-q">Recovery Question <span class="req">*</span></label>
+            <select id="su-q" required></select>
+          </div>
+          <div class="form-group">
+            <label for="su-a">Your Answer <span class="req">*</span></label>
+            <input id="su-a" type="text" required placeholder="Remember this answer" />
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" id="su-sample" />
+            <span>Load sample students &amp; fee data (for testing)</span>
+          </label>
+
+          <div id="setup-error" class="form-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block">Complete Setup &amp; Sign In</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Login -->
+    <div id="login-screen" class="login-screen hidden">
       <div class="login-card">
         <div class="login-brand">
-          <div class="brand-mark">SF</div>
-          <h1>School Fees</h1>
-          <p>Student & Fee Management System</p>
+          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
+          <h1>Sky Link Institute</h1>
+          <p>Of Technology Muzaffarabad</p>
         </div>
         <form id="login-form" autocomplete="off">
           <div class="form-group">
             <label for="login-username">Username</label>
-            <input id="login-username" type="text" required placeholder="admin" />
+            <input id="login-username" type="text" required placeholder="Username" />
           </div>
           <div class="form-group">
             <label for="login-password">Password</label>
-            <input id="login-password" type="password" required placeholder="••••" />
+            <input id="login-password" type="password" required placeholder="••••••••" />
           </div>
           <div id="login-error" class="form-error hidden"></div>
           <button type="submit" class="btn btn-primary btn-block">Sign In</button>
         </form>
-        <p class="login-hint">Default: admin / root</p>
+        <p class="login-hint">
+          <button type="button" class="link-btn" id="btn-forgot">Forgot password?</button>
+        </p>
+      </div>
+    </div>
+
+    <!-- Forgot password -->
+    <div id="forgot-screen" class="login-screen hidden">
+      <div class="login-card">
+        <div class="login-brand">
+          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
+          <h1>Reset Password</h1>
+          <p>Answer your recovery question</p>
+        </div>
+        <form id="forgot-form" autocomplete="off">
+          <div class="form-group" id="fg-step-user">
+            <label for="fg-user">Username</label>
+            <input id="fg-user" type="text" required />
+          </div>
+          <div id="fg-step-reset" class="hidden">
+            <div class="recovery-q" id="fg-question"></div>
+            <div class="form-group">
+              <label for="fg-answer">Your Answer</label>
+              <input id="fg-answer" type="text" />
+            </div>
+            <div class="form-group">
+              <label for="fg-pass">New Password</label>
+              <input id="fg-pass" type="password" minlength="4" />
+            </div>
+            <div class="form-group">
+              <label for="fg-pass2">Confirm Password</label>
+              <input id="fg-pass2" type="password" minlength="4" />
+            </div>
+          </div>
+          <div id="forgot-error" class="form-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="fg-submit">Continue</button>
+          <p class="login-hint">
+            <button type="button" class="link-btn" id="btn-back-login">Back to Sign In</button>
+          </p>
+        </form>
       </div>
     </div>
 
     <div id="app-shell" class="app-shell hidden">
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
-          <div class="brand-mark sm">SF</div>
+          <img class="brand-logo sm" src="assets/logo.png" alt="" />
           <div>
-            <strong>School Fees</strong>
-            <span>Control Panel</span>
+            <strong>Sky Link</strong>
+            <span>Fee Management</span>
           </div>
         </div>
         <nav class="sidebar-nav custom-scroll" id="sidebar-nav"></nav>

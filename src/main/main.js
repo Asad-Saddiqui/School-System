@@ -6,6 +6,9 @@ const { registerHandlers } = require('../ipc/handlers');
 
 let mainWindow = null;
 
+const APP_ICON = path.join(__dirname, '../../assets/app-icon.png');
+const APP_TITLE = 'Sky Link Institute Of Technology Muzaffarabad';
+
 function createWindow() {
   Menu.setApplicationMenu(null);
 
@@ -20,13 +23,14 @@ function createWindow() {
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
     backgroundColor: '#f3f5f8',
+    icon: APP_ICON,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false
     },
-    title: 'Student & Fee Management System'
+    title: APP_TITLE
   });
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
@@ -37,6 +41,7 @@ function createWindow() {
       width: 1200,
       height: 850,
       autoHideMenuBar: true,
+      icon: APP_ICON,
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false
@@ -62,6 +67,10 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.skylink.schoolfees');
+  }
+
   const userDataPath = app.getPath('userData');
   const dbDir = path.join(userDataPath, 'data');
   if (!fs.existsSync(dbDir)) {
@@ -112,6 +121,7 @@ app.whenReady().then(async () => {
         center: true,
         autoHideMenuBar: true,
         title: 'Fee Challan',
+        icon: APP_ICON,
         backgroundColor: '#f1f5f9',
         parent: mainWindow || undefined,
         modal: false,

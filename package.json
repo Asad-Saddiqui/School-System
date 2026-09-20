@@ -1,13 +1,13 @@
 {
   "name": "school-fee-management",
   "version": "1.0.0",
-  "description": "Student & Fee Management System — Electron desktop app",
+  "description": "Sky Link Institute Of Technology Muzaffarabad — Student & Fee Management System",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
     "postinstall": "echo Dependencies installed"
   },
-  "author": "School System",
+  "author": "Sky Link Institute Of Technology Muzaffarabad",
   "license": "MIT",
   "dependencies": {
     "bcryptjs": "^2.4.3",

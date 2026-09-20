@@ -189,6 +189,8 @@ const App = (() => {
 
   async function showApp(user) {
     currentUser = user;
+    document.getElementById('setup-screen')?.classList.add('hidden');
+    document.getElementById('forgot-screen')?.classList.add('hidden');
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app-shell').classList.remove('hidden');
     document.getElementById('user-badge').textContent = `${user.full_name} · ${user.role}`;
@@ -196,10 +198,45 @@ const App = (() => {
     await navigate('dashboard');
   }
 
+  function hideAuthScreens() {
+    ['setup-screen', 'login-screen', 'forgot-screen', 'app-shell'].forEach((id) => {
+      document.getElementById(id)?.classList.add('hidden');
+    });
+  }
+
   function showLogin() {
     currentUser = null;
-    document.getElementById('app-shell').classList.add('hidden');
+    hideAuthScreens();
     document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('login-error')?.classList.add('hidden');
+  }
+
+  function showSetup(status) {
+    hideAuthScreens();
+    document.getElementById('setup-screen').classList.remove('hidden');
+    const d = status.defaults || {};
+    document.getElementById('su-school').value = d.school_name || '';
+    document.getElementById('su-code').value = d.school_short_code || '';
+    document.getElementById('su-address').value = d.school_address || '';
+    document.getElementById('su-phone').value = d.school_phone || '';
+    const qSel = document.getElementById('su-q');
+    qSel.innerHTML = (status.recoveryQuestions || []).map((q) =>
+      `<option value="${Utils.esc(q)}">${Utils.esc(q)}</option>`
+    ).join('');
+  }
+
+  function showForgot() {
+    hideAuthScreens();
+    document.getElementById('forgot-screen').classList.remove('hidden');
+    document.getElementById('fg-step-user').classList.remove('hidden');
+    document.getElementById('fg-step-reset').classList.add('hidden');
+    document.getElementById('fg-submit').textContent = 'Continue';
+    document.getElementById('forgot-form').dataset.step = 'user';
+    document.getElementById('forgot-error').classList.add('hidden');
+    document.getElementById('fg-user').value = '';
+    document.getElementById('fg-answer').value = '';
+    document.getElementById('fg-pass').value = '';
+    document.getElementById('fg-pass2').value = '';
   }
 
   async function init() {
@@ -234,12 +271,79 @@ const App = (() => {
       }
     };
 
+    document.getElementById('btn-forgot').onclick = () => showForgot();
+    document.getElementById('btn-back-login').onclick = () => showLogin();
+
+    document.getElementById('forgot-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('forgot-error');
+      err.classList.add('hidden');
+      const form = document.getElementById('forgot-form');
+      const step = form.dataset.step || 'user';
+      try {
+        if (step === 'user') {
+          const username = document.getElementById('fg-user').value.trim();
+          const data = await Utils.api(window.api.recoveryQuestion, username);
+          document.getElementById('fg-question').textContent = data.question;
+          document.getElementById('fg-step-user').classList.add('hidden');
+          document.getElementById('fg-step-reset').classList.remove('hidden');
+          document.getElementById('fg-submit').textContent = 'Reset Password';
+          form.dataset.step = 'reset';
+          form.dataset.username = data.username;
+        } else {
+          await Utils.api(window.api.resetPassword, {
+            username: form.dataset.username,
+            answer: document.getElementById('fg-answer').value,
+            newPassword: document.getElementById('fg-pass').value,
+            confirmPassword: document.getElementById('fg-pass2').value
+          });
+          Utils.toast('Password reset successfully — please sign in');
+          showLogin();
+          document.getElementById('login-username').value = form.dataset.username || '';
+        }
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.classList.remove('hidden');
+      }
+    };
+
+    document.getElementById('setup-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('setup-error');
+      err.classList.add('hidden');
+      try {
+        const res = await Utils.api(window.api.setup.complete, {
+          school_name: document.getElementById('su-school').value.trim(),
+          school_short_code: document.getElementById('su-code').value.trim(),
+          school_address: document.getElementById('su-address').value.trim(),
+          school_phone: document.getElementById('su-phone').value.trim(),
+          admin_full_name: document.getElementById('su-fullname').value.trim(),
+          admin_username: document.getElementById('su-user').value.trim(),
+          admin_password: document.getElementById('su-pass').value,
+          admin_password_confirm: document.getElementById('su-pass2').value,
+          recovery_question: document.getElementById('su-q').value,
+          recovery_answer: document.getElementById('su-a').value,
+          load_sample_data: document.getElementById('su-sample').checked
+        });
+        Utils.toast('Setup complete');
+        await showApp(res.user);
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.classList.remove('hidden');
+      }
+    };
+
     document.getElementById('btn-logout').onclick = async () => {
       try { await Utils.api(window.api.logout); } catch (_) {}
       showLogin();
     };
 
     try {
+      const status = await Utils.api(window.api.setup.status);
+      if (status.needsSetup) {
+        showSetup(status);
+        return;
+      }
       const cur = await Utils.api(window.api.getCurrentUser);
       if (cur.user) await showApp(cur.user);
       else showLogin();

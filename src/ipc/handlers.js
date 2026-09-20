@@ -1,4 +1,5 @@
 const auth = require('../services/auth');
+const setup = require('../services/setup');
 const sessions = require('../services/sessions');
 const classes = require('../services/classes');
 const students = require('../services/students');
@@ -53,6 +54,13 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('auth:logout', wrap(() => auth.logout()));
   ipcMain.handle('auth:currentUser', wrap(() => auth.currentUser()));
   ipcMain.handle('auth:changePassword', wrap((_, data) => auth.changePassword(data)));
+  ipcMain.handle('auth:recoveryQuestion', wrap((_, username) => setup.getRecoveryQuestion(username)));
+  ipcMain.handle('auth:resetPassword', wrap((_, data) => setup.resetPasswordWithRecovery(data)));
+  ipcMain.handle('auth:updateRecovery', wrap((_, data) => setup.updateRecovery(data)));
+
+  // First-time setup
+  ipcMain.handle('setup:status', wrap(() => setup.status()));
+  ipcMain.handle('setup:complete', wrap((_, data) => setup.completeSetup(data)));
 
   // Sessions
   ipcMain.handle('sessions:list', wrap(() => sessions.list()));

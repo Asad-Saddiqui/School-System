@@ -8,6 +8,14 @@ const api = {
   logout: () => ipcRenderer.invoke('auth:logout'),
   getCurrentUser: () => ipcRenderer.invoke('auth:currentUser'),
   changePassword: (data) => ipcRenderer.invoke('auth:changePassword', data),
+  recoveryQuestion: (username) => ipcRenderer.invoke('auth:recoveryQuestion', username),
+  resetPassword: (data) => ipcRenderer.invoke('auth:resetPassword', data),
+  updateRecovery: (data) => ipcRenderer.invoke('auth:updateRecovery', data),
+
+  setup: {
+    status: () => ipcRenderer.invoke('setup:status'),
+    complete: (data) => ipcRenderer.invoke('setup:complete', data)
+  },
 
   // Sessions
   sessions: {

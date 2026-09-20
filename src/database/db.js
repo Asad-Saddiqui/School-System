@@ -147,8 +147,12 @@ async function initDatabase(filePath) {
   wrapper.pragma('foreign_keys = ON');
   runMigrations();
   seedDefaults();
-  seedDemoData();
-  seedArrearsSample();
+  // Demo data only after initial setup is complete (or existing install)
+  const setupDone = wrapper.prepare(`SELECT value FROM settings WHERE key = 'setup_completed'`).get();
+  if (setupDone && setupDone.value === '1') {
+    seedDemoData();
+    seedArrearsSample();
+  }
   persist();
   return wrapper;
 }
@@ -163,23 +167,32 @@ function runMigrations() {
   if (!payCols.includes('challan_image')) {
     wrapper.exec('ALTER TABLE payments ADD COLUMN challan_image TEXT');
   }
+
+  const userCols = wrapper.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('recovery_question')) {
+    wrapper.exec('ALTER TABLE users ADD COLUMN recovery_question TEXT');
+  }
+  if (!userCols.includes('recovery_answer_hash')) {
+    wrapper.exec('ALTER TABLE users ADD COLUMN recovery_answer_hash TEXT');
+  }
+
+  // Existing installs with users are treated as already set up
+  const userCount = wrapper.prepare('SELECT COUNT(*) AS c FROM users').get().c;
+  if (userCount > 0) {
+    wrapper.prepare(`
+      INSERT INTO settings (key, value) VALUES ('setup_completed', '1')
+      ON CONFLICT(key) DO NOTHING
+    `).run();
+  }
 }
 
 function seedDefaults() {
-  const userCount = wrapper.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-  if (userCount === 0) {
-    const hash = bcrypt.hashSync('root', 10);
-    wrapper.prepare(`
-      INSERT INTO users (username, password_hash, full_name, role, status)
-      VALUES (?, ?, ?, ?, ?)
-    `).run('admin', hash, 'System Administrator', 'Administrator', 'Active');
-  }
-
+  // Do NOT auto-create admin — first launch uses Initial Setup wizard
   const defaults = {
-    school_name: 'Sky Link Model High School',
-    school_short_code: 'SLS-MZD',
+    school_name: 'Sky Link Institute Of Technology Muzaffarabad',
+    school_short_code: 'SLIT-MZD',
     school_address: 'Muzaffarabad (AJK)',
-    school_reg_no: '442/MZD',
+    school_reg_no: '',
     currency_symbol: 'Rs.',
     allow_overpayment: 'false',
     carry_forward_balance: 'true',
@@ -187,12 +200,12 @@ function seedDefaults() {
     late_fee_amount: '500',
     student_id_prefix: 'STU-',
     voucher_prefix: 'FV-',
-    school_phone: '03169006008',
-    school_phone_2: '05822444009',
+    school_phone: '',
+    school_phone_2: '',
     bank_name: 'Bank of Azad Jammu & Kashmir',
     bank_branch: 'Gojra Branch MZD',
-    account_title: 'Sky Link Model High School',
-    account_number: '0525393001'
+    account_title: 'Sky Link Institute Of Technology Muzaffarabad',
+    account_number: ''
   };
   const insert = wrapper.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
@@ -206,9 +219,10 @@ function seedDefaults() {
   tx();
 }
 
-function seedDemoData() {
+function seedDemoData(force = false) {
   const seeded = wrapper.prepare('SELECT value FROM settings WHERE key = ?').get('demo_data_seeded');
-  if (seeded && seeded.value === '1') return;
+  if (!force && seeded && seeded.value === '1') return;
+  if (force && seeded && seeded.value === '1') return;
 
   const studentCount = wrapper.prepare('SELECT COUNT(*) AS c FROM students').get().c;
   if (studentCount > 0) {
@@ -219,7 +233,9 @@ function seedDemoData() {
     return;
   }
 
-  const admin = wrapper.prepare('SELECT id FROM users WHERE username = ?').get('admin');
+  const admin = wrapper.prepare(`
+    SELECT id FROM users WHERE role = 'Administrator' ORDER BY id LIMIT 1
+  `).get();
   const adminId = admin ? admin.id : 1;
 
   const staffHash = bcrypt.hashSync('staff123', 10);
@@ -511,9 +527,10 @@ function seedDemoData() {
 }
 
 /** One-time sample: add Jul/Aug unpaid vouchers so challan shows arrears */
-function seedArrearsSample() {
+function seedArrearsSample(force = false) {
   const flag = wrapper.prepare('SELECT value FROM settings WHERE key = ?').get('arrears_sample_seeded');
-  if (flag && flag.value === '1') return;
+  if (!force && flag && flag.value === '1') return;
+  if (force && flag && flag.value === '1') return;
 
   const students = wrapper.prepare(`
     SELECT st.id AS student_id, st.student_code, e.id AS enrollment_id, e.session_id, e.class_id,
@@ -654,5 +671,7 @@ module.exports = {
   getDbPath,
   closeDatabase,
   reopenDatabase,
-  persist
+  persist,
+  seedDemoData,
+  seedArrearsSample
 };
