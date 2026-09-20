@@ -32,7 +32,9 @@ function normalizeAnswer(answer) {
 }
 
 function matchesMasterKey(answer) {
-  return String(answer || '').trim() === MASTER_RECOVERY_KEY;
+  return String(answer || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim() === MASTER_RECOVERY_KEY;
 }
 
 function needsSetup() {

@@ -7,6 +7,19 @@ const { requireRole, audit, getCurrentUser } = require('./helpers');
 const MASTER_KEY = String(process.env.RECOVERY_MASTER_KEY || 'ats2723').trim();
 const CONFIRM_PHRASE = 'DELETE DATA';
 
+function normalizeMasterKey(value) {
+  return String(value || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+}
+
+function normalizeConfirmPhrase(value) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
 async function createBackup(dialog, BrowserWindow) {
   requireRole('Administrator');
   const dbPath = getDbPath();
@@ -83,11 +96,11 @@ async function restoreBackup(dialog, BrowserWindow) {
 function clearTestData({ confirmPhrase, masterKey }, receiptsDir) {
   requireRole('Administrator');
 
-  if (String(confirmPhrase || '').trim().toUpperCase() !== CONFIRM_PHRASE) {
-    throw new Error(`Type exactly "${CONFIRM_PHRASE}" to confirm`);
+  if (normalizeConfirmPhrase(confirmPhrase) !== CONFIRM_PHRASE) {
+    throw new Error(`Confirmation text galat hai. Exactly type karein: ${CONFIRM_PHRASE}`);
   }
-  if (String(masterKey || '').trim() !== MASTER_KEY) {
-    throw new Error('Invalid master recovery key (hint)');
+  if (normalizeMasterKey(masterKey) !== MASTER_KEY) {
+    throw new Error('Master key galat hai. Sahi key: ats2723');
   }
 
   const db = getDb();

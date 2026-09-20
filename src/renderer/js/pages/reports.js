@@ -411,9 +411,6 @@ Pages.audit = {
 Pages.backup = {
   title: 'Backup & Restore',
   async render(root) {
-    let meta = { confirmPhrase: 'DELETE DATA', hintLabel: 'Master recovery key' };
-    try { meta = await Utils.api(window.api.backup.clearMeta); } catch (_) {}
-
     root.innerHTML = `
       <div class="page-header">
         <div><p>Backup, restore, or safely clear test data while keeping your initial setup.</p></div>
@@ -452,13 +449,14 @@ Pages.backup = {
 
         <div class="form-row cols-2" style="margin-top:14px">
           <div class="form-group">
-            <label>Type <code>${Utils.esc(meta.confirmPhrase)}</code> to confirm <span class="req">*</span></label>
-            <input id="clr-phrase" type="text" autocomplete="off" placeholder="${Utils.esc(meta.confirmPhrase)}" />
+            <label>Type <code>DELETE DATA</code> to confirm <span class="req">*</span></label>
+            <input id="clr-phrase" type="text" autocomplete="off" spellcheck="false" placeholder="DELETE DATA" />
+            <span class="field-hint">Must match exactly: DELETE DATA</span>
           </div>
           <div class="form-group">
-            <label>${Utils.esc(meta.hintLabel)} <span class="req">*</span></label>
-            <input id="clr-hint" type="password" autocomplete="off" placeholder="Enter master recovery key" />
-            <span class="field-hint">Required security hint — same key used when recovery question is missing.</span>
+            <label>Master key <span class="req">*</span></label>
+            <input id="clr-hint" type="text" autocomplete="off" spellcheck="false" placeholder="ats2723" />
+            <span class="field-hint">Default master key: <strong>ats2723</strong></span>
           </div>
         </div>
         <button class="btn btn-danger" id="btn-clear">Remove All Data</button>
@@ -492,6 +490,12 @@ Pages.backup = {
       err.classList.add('hidden');
       const phrase = document.getElementById('clr-phrase').value;
       const masterKey = document.getElementById('clr-hint').value;
+
+      if (!phrase.trim() || !masterKey.trim()) {
+        err.textContent = 'Dono fields zaroori hain: DELETE DATA aur master key ats2723';
+        err.classList.remove('hidden');
+        return;
+      }
 
       const ok = await Utils.confirmDialog(
         'This will permanently delete students, fees, vouchers and payments. Admin users and institute setup will remain. Continue?'

@@ -1,0 +1,28 @@
+# Sky Link Fee Management — Install Guide
+
+## For end users (share this)
+
+1. Copy the installer file:
+   - `SkyLink-Fee-Management-Setup-1.0.0.exe`
+2. Double-click to install.
+3. Choose install folder (optional).
+4. Open **Sky Link Fee Management** from Desktop / Start Menu.
+5. First launch → splash → **Initial Setup** (create admin account).
+6. Then use the portal normally.
+
+No internet required after install. All data stays on that PC.
+
+## For developers (build installer)
+
+```bash
+npm install
+npm run dist
+```
+
+Installer output folder: `release/`
+
+## Notes
+
+- Windows 10/11 (64-bit)
+- Master recovery key (if recovery question missing): `ats2723`
+- Backup before clearing test data from Administration → Backup & Restore

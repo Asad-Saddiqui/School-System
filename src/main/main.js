@@ -64,6 +64,21 @@ function createWindow() {
   mainWindow.on('unmaximize', () => {
     mainWindow.webContents.send('window:maximized', false);
   });
+
+  // Enable Ctrl+R / Ctrl+Shift+R / F5 (frameless windows have no default menu accelerators)
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const key = String(input.key || '').toLowerCase();
+    if (input.control && input.shift && key === 'r') {
+      mainWindow.webContents.reloadIgnoringCache();
+      event.preventDefault();
+      return;
+    }
+    if ((input.control && key === 'r') || key === 'f5') {
+      mainWindow.webContents.reload();
+      event.preventDefault();
+    }
+  });
 }
 
 app.whenReady().then(async () => {

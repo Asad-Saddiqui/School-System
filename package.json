@@ -5,6 +5,8 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --win dir",
     "postinstall": "echo Dependencies installed"
   },
   "author": "Sky Link Institute Of Technology Muzaffarabad",
@@ -14,6 +16,49 @@
     "sql.js": "^1.12.0"
   },
   "devDependencies": {
-    "electron": "^33.2.0"
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.skylink.feemanagement",
+    "productName": "Sky Link Fee Management",
+    "copyright": "Copyright © Sky Link Institute Of Technology Muzaffarabad",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/sql.js/dist/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/app-icon.png",
+      "artifactName": "SkyLink-Fee-Management-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Sky Link Fee Management",
+      "uninstallDisplayName": "Sky Link Fee Management",
+      "installerIcon": "assets/app-icon.png",
+      "uninstallerIcon": "assets/app-icon.png",
+      "installerHeaderIcon": "assets/app-icon.png",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }

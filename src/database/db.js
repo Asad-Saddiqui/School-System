@@ -134,7 +134,10 @@ class DatabaseWrapper {
 
 async function initDatabase(filePath) {
   dbPath = filePath;
-  SQL = await initSqlJs();
+  const sqlJsRoot = path.dirname(require.resolve('sql.js/package.json'));
+  SQL = await initSqlJs({
+    locateFile: (file) => path.join(sqlJsRoot, 'dist', file)
+  });
 
   if (fs.existsSync(filePath)) {
     const fileBuffer = fs.readFileSync(filePath);
