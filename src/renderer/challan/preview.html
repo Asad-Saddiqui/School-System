@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Fee Challan — Sample Preview</title>
+  <link rel="stylesheet" href="challan.css" />
+</head>
+<body>
+  <div class="toolbar">
+    <button class="close" onclick="window.close()">Close</button>
+    <button class="print" onclick="window.print()">Print Challan</button>
+  </div>
+
+  <!-- SAMPLE DATA — replace with live values from app -->
+  <div class="page">
+    <div class="copies">
+      <!-- one slip; duplicate for INSTITUTE / STUDENT / BANK -->
+      <div class="slip" data-copy="INSTITUTE COPY"></div>
+      <div class="slip" data-copy="STUDENT COPY"></div>
+      <div class="slip" data-copy="BANK COPY"></div>
+    </div>
+  </div>
+
+  <script>
+    const sample = {
+      school_name: 'Sky Link Model High School MZD',
+      phone1: '03169006008',
+      phone2: '05822444009',
+      bank_name: 'Bank of AJK Gojra Branch MZD',
+      account_title: 'Sky link Model High School',
+      account_number: '0525393001',
+      student_name: 'Muntaha Rashid',
+      student_code: '129',
+      father_name: 'M Rashid',
+      class_name: '1st',
+      month_label: 'Jun-26',
+      due_day: '6',
+      arrears: [
+        { month: 'Apr-26', paid: '0', arrear: '0' },
+        { month: 'May-26', paid: '0', arrear: '20800' },
+        { month: '', paid: '', arrear: '' },
+        { month: '', paid: '', arrear: '' },
+        { month: '', paid: '', arrear: '' },
+        { month: '', paid: '', arrear: '' }
+      ],
+      monthly_fee: '2200',
+      discount: '0',
+      annual_fee: '0',
+      arrear: '20800',
+      total: 'Rs 23,000',
+      printed_at: '5/31/2026 21:47'
+    };
+
+    const crest = `<svg class="crest" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" fill="#4a5560" stroke="#222" stroke-width="2"/>
+      <circle cx="32" cy="32" r="24" fill="none" stroke="#d0d5db" stroke-width="1.5"/>
+      <path d="M32 14l12 8v10c0 8-5.5 14-12 18-6.5-4-12-10-12-18V22z" fill="#e8ecf0" stroke="#fff" stroke-width="1"/>
+      <text x="32" y="38" text-anchor="middle" fill="#2d3740" font-size="14" font-weight="800" font-family="Arial">SF</text>
+    </svg>`;
+
+    function slipHtml(copyLabel, d) {
+      const arrears = d.arrears.map((r) =>
+        `<tr><td>${r.month}</td><td class="n">${r.paid}</td><td class="n">${r.arrear}</td></tr>`
+      ).join('');
+      return `
+        <div class="school-name">${d.school_name}</div>
+        <div class="phones"><span>${d.phone1}</span><span>${d.phone2}</span></div>
+        <div class="copy-banner">
+          <div class="crest-wrap">${crest}</div>
+          <div class="copy-text">${copyLabel}</div>
+          <div class="crest-wrap">${crest}</div>
+        </div>
+        <div class="bank-name-row">
+          <span class="bn-lab">Bank Name:</span>
+          <span class="bn-val">${d.bank_name}</span>
+        </div>
+        <table class="grid acct">
+          <tr><td class="lab">Account Title</td><td class="val">${d.account_title}</td></tr>
+          <tr><td class="lab">Account #</td><td class="val">${d.account_number}</td></tr>
+        </table>
+        <table class="grid student">
+          <tr class="tall"><td class="lab">Student Name</td><td class="val name-cell"><div class="name-main">${d.student_name}</div></td></tr>
+          <tr class="tall"><td class="lab">ID</td><td class="val">${d.student_code}</td></tr>
+          <tr><td class="lab">Father Name</td><td class="val">${d.father_name}</td></tr>
+          <tr><td class="lab">Class</td><td class="val">${d.class_name}</td></tr>
+          <tr><td class="lab">Month</td><td class="val">${d.month_label}</td></tr>
+          <tr>
+            <td class="lab">Due Date</td>
+            <td class="val due-split">
+              <span class="due-day">${d.due_day}</span>
+              <span class="due-mon">${d.month_label}</span>
+            </td>
+          </tr>
+        </table>
+        <div class="fee-wrap">
+          <table class="fee left">
+            <thead><tr><th>Month</th><th>Paid</th><th>Arrear</th></tr></thead>
+            <tbody>${arrears}</tbody>
+          </table>
+          <table class="fee right">
+            <thead><tr><th>Particular</th><th>Amount</th></tr></thead>
+            <tbody>
+              <tr><td>Monthly Fee</td><td class="n">${d.monthly_fee}</td></tr>
+              <tr><td>Discount</td><td class="n">${d.discount}</td></tr>
+              <tr><td>Annual fee</td><td class="n">${d.annual_fee}</td></tr>
+              <tr><td>Arrear</td><td class="n">${d.arrear}</td></tr>
+              <tr class="total-tr"><td class="total-lab">Total</td><td class="total-amt"><u>${d.total}</u></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="due-line"><span>Due Amount</span><span class="due-rs">${d.total}</span></div>
+        <div class="print-line"><span>Print date</span><span>${d.printed_at}</span></div>
+      `;
+    }
+
+    document.querySelectorAll('.slip').forEach((el) => {
+      el.innerHTML = slipHtml(el.dataset.copy, sample);
+    });
+  </script>
+</body>
+</html>

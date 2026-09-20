@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Fee Challan Voucher - Sky Link Model High School MZD</title>
+<!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS v3 -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+<style data-purpose="voucher-styling">
+    * {
+      border-radius: 0 !important;
+    }
+
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .challan-container {
+        box-shadow: none !important;
+        border: 1px solid #000000 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      @page {
+        size: A4 landscape;
+        margin: 3mm 4mm;
+      }
+    }
+
+    .challan-table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    .challan-table th, 
+    .challan-table td {
+      border: 1px solid #1e293b;
+      padding: 2.5px 5px;
+      font-size: 9.5px;
+      line-height: 1.25;
+    }
+    .challan-info-table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    .challan-info-table td {
+      border: 1px solid #cbd5e1;
+      padding: 2px 5px;
+      font-size: 9.5px;
+      line-height: 1.2;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen py-4 font-sans text-xs antialiased selection:bg-slate-200">
+<!-- BEGIN: Action Toolbar -->
+<header class="no-print max-w-[1360px] mx-auto px-4 mb-4" data-purpose="screen-toolbar">
+<div class="bg-white border border-slate-300 p-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+<div class="flex items-center space-x-3">
+<div class="bg-slate-900 text-white px-2.5 py-1.5 font-mono font-bold text-xs tracking-wider border border-slate-900">
+          SLS-MZD
+        </div>
+<div>
+<div class="flex items-center gap-2">
+<h1 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Sky Link Model High School Muzaffarabad</h1>
+<span class="inline-block px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-800 border border-slate-400">BANK CHALLAN</span>
+</div>
+<p class="text-[11px] text-slate-600">Automated 3-Part Fee Deposit Slip (Institute Copy • Student Copy • Bank Copy)</p>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex items-center flex-wrap gap-2">
+<div class="hidden sm:flex items-center gap-1.5 bg-slate-50 border border-slate-300 px-3 py-1.5 text-xs text-slate-700 font-medium">
+          Challan No: <span class="font-mono font-bold text-slate-900">129-JUN26</span>
+</div>
+<button class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-black text-white px-4 py-1.5 text-xs font-bold border border-slate-900 shadow-sm transition-colors" onclick="window.print()">
+<svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewbox="0 0 24 24">
+<path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+</svg>
+          Print Challan (A4 Landscape)
+        </button>
+<button class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-400 px-3.5 py-1.5 text-xs font-semibold transition-colors" onclick="window.print()">
+<svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewbox="0 0 24 24">
+<path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+</svg>
+          Download PDF
+        </button>
+</div>
+</div>
+</header>
+<!-- END: Action Toolbar -->
+<!-- BEGIN: Three-Part Fee Challan Sheet -->
+<main class="max-w-[1360px] mx-auto px-2" data-purpose="challan-printable-sheet">
+<div class="challan-container bg-white border-2 border-slate-900 shadow-md p-2">
+<!-- 3 Columns side-by-side with vertical dashed perforation cuts -->
+<div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x md:divide-dashed divide-slate-400">
+<!-- ========================================== -->
+<!-- COPY 1: INSTITUTE COPY                     -->
+<!-- ========================================== -->
+<section class="p-2 md:pr-3 flex flex-col justify-between" data-purpose="institute-copy">
+<div>
+<!-- Top Copy Banner -->
+<div class="bg-slate-900 text-white text-center py-1 border border-slate-900 flex items-center justify-between px-2 mb-1.5">
+<span class="text-[9px] font-mono tracking-wider font-semibold">PART-01</span>
+<span class="text-[11px] font-extrabold tracking-wider uppercase">INSTITUTE COPY</span>
+<span class="text-[8.5px] text-slate-300 font-mono">129-JUN26</span>
+</div>
+<!-- Authentic Institutional Masthead (No circular avatar) -->
+<div class="text-center border-b-2 border-slate-800 pb-1.5 mb-1.5">
+<h2 class="font-extrabold text-[12.5px] leading-tight text-slate-950 uppercase tracking-tight">
+                Sky Link Model High School
+              </h2>
+<p class="text-[9px] font-bold text-slate-700 uppercase tracking-normal">
+                Muzaffarabad (AJK) • Regd. No. 442/MZD
+              </p>
+<p class="text-[8.5px] text-slate-600 font-medium">
+                Ph: 0316-9006008, 05822-444009
+              </p>
+</div>
+<!-- Bank Details Box -->
+<div class="border border-slate-900 p-1.5 mb-1.5 bg-slate-50">
+<div class="flex justify-between items-baseline border-b border-slate-300 pb-0.5 mb-1">
+<span class="font-extrabold text-[10.5px] text-slate-950 uppercase tracking-wide">Bank of Azad Jammu &amp; Kashmir</span>
+<span class="text-[8.5px] font-semibold text-slate-600">Gojra Branch MZD</span>
+</div>
+<div class="grid grid-cols-12 text-[9px] gap-0.5 leading-tight">
+<span class="col-span-4 font-semibold text-slate-600">Account Title:</span>
+<span class="col-span-8 font-bold text-slate-900 uppercase">Sky Link Model High School</span>
+<span class="col-span-4 font-semibold text-slate-600">Account No:</span>
+<span class="col-span-8 font-mono font-extrabold text-slate-950 tracking-wider">0525393001</span>
+</div>
+</div>
+<!-- Student Info Table (Crisp Sharp Borders) -->
+<table class="challan-info-table mb-1.5">
+<tbody>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700 w-24">Student Name</td>
+<td class="font-extrabold text-slate-950 uppercase" colspan="3">MUNTAHA RASHID</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Father's Name</td>
+<td class="font-bold text-slate-800" colspan="3">M Rashid</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Student ID</td>
+<td class="font-mono font-bold text-slate-950">129</td>
+<td class="bg-slate-100 font-bold text-slate-700 w-12 text-right">Class:</td>
+<td class="font-bold text-slate-950">1st</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Fee Month</td>
+<td class="font-bold text-slate-900">Jun-2026</td>
+<td class="bg-slate-100 font-bold text-slate-700 text-right">Issue:</td>
+<td class="font-mono text-[8.5px] text-slate-700">31-May-26</td>
+</tr>
+</tbody>
+</table>
+<!-- Due Date Banner (Square, High Contrast) -->
+<div class="flex items-center justify-between border-2 border-slate-900 bg-amber-100 px-2 py-1 mb-1.5">
+<span class="text-[10px] font-extrabold uppercase text-slate-950 tracking-wide">DUE DATE:</span>
+<span class="font-mono font-extrabold text-[12px] text-red-700 tracking-wider">06-JUN-2026</span>
+</div>
+<!-- Current Month Fee Particulars Table -->
+<table class="challan-table mb-1.5">
+<thead>
+<tr class="bg-slate-200 text-slate-900 font-bold">
+<th class="text-left py-1">Fee Particulars</th>
+<th class="text-right w-24 py-1">Amount (Rs.)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="text-slate-800">Monthly Tuition Fee</td>
+<td class="text-right font-mono font-bold">2,200</td>
+</tr>
+<tr>
+<td class="text-slate-600">Discount / Concession</td>
+<td class="text-right font-mono text-slate-600">0</td>
+</tr>
+<tr>
+<td class="text-slate-600">Annual / Examination Fee</td>
+<td class="text-right font-mono text-slate-600">0</td>
+</tr>
+<tr class="bg-rose-50/70">
+<td class="font-bold text-red-900">Previous Arrears Balance</td>
+<td class="text-right font-mono font-extrabold text-red-700">20,800</td>
+</tr>
+<tr class="bg-slate-100 border-t-2 border-slate-900">
+<td class="font-extrabold uppercase text-[9.5px] text-slate-950">Payable within Due Date</td>
+<td class="text-right font-mono font-extrabold text-[11px] text-slate-950">Rs. 23,000</td>
+</tr>
+<tr class="bg-white text-[8.5px]">
+<td class="text-slate-600 font-semibold italic">Late Fee Surcharge (+Rs 500)</td>
+<td class="text-right font-mono font-bold text-slate-700">Rs. 23,500</td>
+</tr>
+</tbody>
+</table>
+<!-- Arrears Breakdown Table -->
+<div class="mb-1.5">
+<div class="border border-slate-900 border-b-0 bg-slate-100 px-1.5 py-0.5 flex justify-between items-center">
+<span class="text-[8.5px] font-extrabold uppercase tracking-wide text-slate-800">Arrears Breakdown</span>
+<span class="text-[8px] font-mono text-slate-600">Apr - May 2026</span>
+</div>
+<table class="challan-table text-[8.5px]">
+<thead>
+<tr class="bg-slate-50 text-slate-700">
+<th class="text-left font-bold py-0.5">Month</th>
+<th class="text-center font-bold py-0.5">Status</th>
+<th class="text-right font-bold py-0.5">Arrear Amount</th>
+</tr>
+</thead>
+<tbody class="font-mono">
+<tr>
+<td class="font-sans font-medium">Apr-2026</td>
+<td class="text-center text-red-700 font-bold font-sans">UNPAID</td>
+<td class="text-right font-bold">20,800</td>
+</tr>
+<tr>
+<td class="font-sans font-medium">May-2026</td>
+<td class="text-center text-red-700 font-bold font-sans">UNPAID</td>
+<td class="text-right font-bold">20,800</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Total Box (Crisp Square Pakistani Bank Challan Style) -->
+<div class="border-2 border-slate-950 bg-slate-50 p-1.5 mb-2">
+<div class="flex justify-between items-center">
+<div>
+<span class="block text-[8.5px] font-extrabold uppercase tracking-wider text-slate-700">Total Payable Amount</span>
+<span class="block font-mono font-extrabold text-[15px] text-slate-950 leading-tight">Rs. 23,000/-</span>
+</div>
+<div class="text-right">
+<span class="inline-block border border-slate-900 bg-white px-1.5 py-0.5 text-[8px] font-mono font-bold text-slate-900">
+                    CHALLAN # 129
+                  </span>
+</div>
+</div>
+<p class="text-[8px] font-bold text-slate-600 uppercase mt-0.5 pt-0.5 border-t border-slate-300">
+                Rupees Twenty Three Thousand Only
+              </p>
+</div>
+</div>
+<!-- Official Signature Block -->
+<div class="border-t border-slate-800 pt-1.5 mt-1">
+<div class="grid grid-cols-3 gap-1 text-center text-[8px]">
+<div>
+<div class="h-8 border border-slate-400 bg-slate-50 flex items-center justify-center text-[7px] font-bold text-slate-500 uppercase">
+                  Bank Stamp
+                </div>
+<span class="font-semibold text-slate-700 block mt-0.5">Stamp &amp; Date</span>
+</div>
+<div class="flex flex-col justify-end">
+<div class="border-b border-slate-900 mb-0.5"></div>
+<span class="font-semibold text-slate-700">Cashier / Teller</span>
+</div>
+<div class="flex flex-col justify-end">
+<div class="border-b border-slate-900 mb-0.5"></div>
+<span class="font-semibold text-slate-700">Authorized Officer</span>
+</div>
+</div>
+<p class="text-[7px] text-slate-500 text-center mt-1 leading-none uppercase tracking-tight">
+              Fee once paid is non-refundable &amp; non-transferable.
+            </p>
+</div>
+</section>
+<!-- ========================================== -->
+<!-- COPY 2: STUDENT COPY                       -->
+<!-- ========================================== -->
+<section class="p-2 md:px-3 flex flex-col justify-between" data-purpose="student-copy">
+<div>
+<!-- Top Copy Banner -->
+<div class="bg-slate-900 text-white text-center py-1 border border-slate-900 flex items-center justify-between px-2 mb-1.5">
+<span class="text-[9px] font-mono tracking-wider font-semibold">PART-02</span>
+<span class="text-[11px] font-extrabold tracking-wider uppercase">STUDENT COPY</span>
+<span class="text-[8.5px] text-slate-300 font-mono">129-JUN26</span>
+</div>
+<!-- Authentic Institutional Masthead (No circular avatar) -->
+<div class="text-center border-b-2 border-slate-800 pb-1.5 mb-1.5">
+<h2 class="font-extrabold text-[12.5px] leading-tight text-slate-950 uppercase tracking-tight">
+                Sky Link Model High School
+              </h2>
+<p class="text-[9px] font-bold text-slate-700 uppercase tracking-normal">
+                Muzaffarabad (AJK) • Regd. No. 442/MZD
+              </p>
+<p class="text-[8.5px] text-slate-600 font-medium">
+                Ph: 0316-9006008, 05822-444009
+              </p>
+</div>
+<!-- Bank Details Box -->
+<div class="border border-slate-900 p-1.5 mb-1.5 bg-slate-50">
+<div class="flex justify-between items-baseline border-b border-slate-300 pb-0.5 mb-1">
+<span class="font-extrabold text-[10.5px] text-slate-950 uppercase tracking-wide">Bank of Azad Jammu &amp; Kashmir</span>
+<span class="text-[8.5px] font-semibold text-slate-600">Gojra Branch MZD</span>
+</div>
+<div class="grid grid-cols-12 text-[9px] gap-0.5 leading-tight">
+<span class="col-span-4 font-semibold text-slate-600">Account Title:</span>
+<span class="col-span-8 font-bold text-slate-900 uppercase">Sky Link Model High School</span>
+<span class="col-span-4 font-semibold text-slate-600">Account No:</span>
+<span class="col-span-8 font-mono font-extrabold text-slate-950 tracking-wider">0525393001</span>
+</div>
+</div>
+<!-- Student Info Table (Crisp Sharp Borders) -->
+<table class="challan-info-table mb-1.5">
+<tbody>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700 w-24">Student Name</td>
+<td class="font-extrabold text-slate-950 uppercase" colspan="3">MUNTAHA RASHID</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Father's Name</td>
+<td class="font-bold text-slate-800" colspan="3">M Rashid</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Student ID</td>
+<td class="font-mono font-bold text-slate-950">129</td>
+<td class="bg-slate-100 font-bold text-slate-700 w-12 text-right">Class:</td>
+<td class="font-bold text-slate-950">1st</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Fee Month</td>
+<td class="font-bold text-slate-900">Jun-2026</td>
+<td class="bg-slate-100 font-bold text-slate-700 text-right">Issue:</td>
+<td class="font-mono text-[8.5px] text-slate-700">31-May-26</td>
+</tr>
+</tbody>
+</table>
+<!-- Due Date Banner (Square, High Contrast) -->
+<div class="flex items-center justify-between border-2 border-slate-900 bg-amber-100 px-2 py-1 mb-1.5">
+<span class="text-[10px] font-extrabold uppercase text-slate-950 tracking-wide">DUE DATE:</span>
+<span class="font-mono font-extrabold text-[12px] text-red-700 tracking-wider">06-JUN-2026</span>
+</div>
+<!-- Current Month Fee Particulars Table -->
+<table class="challan-table mb-1.5">
+<thead>
+<tr class="bg-slate-200 text-slate-900 font-bold">
+<th class="text-left py-1">Fee Particulars</th>
+<th class="text-right w-24 py-1">Amount (Rs.)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="text-slate-800">Monthly Tuition Fee</td>
+<td class="text-right font-mono font-bold">2,200</td>
+</tr>
+<tr>
+<td class="text-slate-600">Discount / Concession</td>
+<td class="text-right font-mono text-slate-600">0</td>
+</tr>
+<tr>
+<td class="text-slate-600">Annual / Examination Fee</td>
+<td class="text-right font-mono text-slate-600">0</td>
+</tr>
+<tr class="bg-rose-50/70">
+<td class="font-bold text-red-900">Previous Arrears Balance</td>
+<td class="text-right font-mono font-extrabold text-red-700">20,800</td>
+</tr>
+<tr class="bg-slate-100 border-t-2 border-slate-900">
+<td class="font-extrabold uppercase text-[9.5px] text-slate-950">Payable within Due Date</td>
+<td class="text-right font-mono font-extrabold text-[11px] text-slate-950">Rs. 23,000</td>
+</tr>
+<tr class="bg-white text-[8.5px]">
+<td class="text-slate-600 font-semibold italic">Late Fee Surcharge (+Rs 500)</td>
+<td class="text-right font-mono font-bold text-slate-700">Rs. 23,500</td>
+</tr>
+</tbody>
+</table>
+<!-- Arrears Breakdown Table -->
+<div class="mb-1.5">
+<div class="border border-slate-900 border-b-0 bg-slate-100 px-1.5 py-0.5 flex justify-between items-center">
+<span class="text-[8.5px] font-extrabold uppercase tracking-wide text-slate-800">Arrears Breakdown</span>
+<span class="text-[8px] font-mono text-slate-600">Apr - May 2026</span>
+</div>
+<table class="challan-table text-[8.5px]">
+<thead>
+<tr class="bg-slate-50 text-slate-700">
+<th class="text-left font-bold py-0.5">Month</th>
+<th class="text-center font-bold py-0.5">Status</th>
+<th class="text-right font-bold py-0.5">Arrear Amount</th>
+</tr>
+</thead>
+<tbody class="font-mono">
+<tr>
+<td class="font-sans font-medium">Apr-2026</td>
+<td class="text-center text-red-700 font-bold font-sans">UNPAID</td>
+<td class="text-right font-bold">20,800</td>
+</tr>
+<tr>
+<td class="font-sans font-medium">May-2026</td>
+<td class="text-center text-red-700 font-bold font-sans">UNPAID</td>
+<td class="text-right font-bold">20,800</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Total Box (Crisp Square Pakistani Bank Challan Style) -->
+<div class="border-2 border-slate-950 bg-slate-50 p-1.5 mb-2">
+<div class="flex justify-between items-center">
+<div>
+<span class="block text-[8.5px] font-extrabold uppercase tracking-wider text-slate-700">Total Payable Amount</span>
+<span class="block font-mono font-extrabold text-[15px] text-slate-950 leading-tight">Rs. 23,000/-</span>
+</div>
+<div class="text-right">
+<span class="inline-block border border-slate-900 bg-white px-1.5 py-0.5 text-[8px] font-mono font-bold text-slate-900">
+                    CHALLAN # 129
+                  </span>
+</div>
+</div>
+<p class="text-[8px] font-bold text-slate-600 uppercase mt-0.5 pt-0.5 border-t border-slate-300">
+                Rupees Twenty Three Thousand Only
+              </p>
+</div>
+</div>
+<!-- Official Signature Block -->
+<div class="border-t border-slate-800 pt-1.5 mt-1">
+<div class="grid grid-cols-3 gap-1 text-center text-[8px]">
+<div>
+<div class="h-8 border border-slate-400 bg-slate-50 flex items-center justify-center text-[7px] font-bold text-slate-500 uppercase">
+                  Bank Stamp
+                </div>
+<span class="font-semibold text-slate-700 block mt-0.5">Stamp &amp; Date</span>
+</div>
+<div class="flex flex-col justify-end">
+<div class="border-b border-slate-900 mb-0.5"></div>
+<span class="font-semibold text-slate-700">Cashier / Teller</span>
+</div>
+<div class="flex flex-col justify-end">
+<div class="border-b border-slate-900 mb-0.5"></div>
+<span class="font-semibold text-slate-700">Authorized Officer</span>
+</div>
+</div>
+<p class="text-[7px] text-slate-500 text-center mt-1 leading-none uppercase tracking-tight">
+              Please preserve this student copy with bank verification stamp.
+            </p>
+</div>
+</section>
+<!-- ========================================== -->
+<!-- COPY 3: BANK COPY                          -->
+<!-- ========================================== -->
+<section class="p-2 md:pl-3 flex flex-col justify-between" data-purpose="bank-copy">
+<div>
+<!-- Top Copy Banner -->
+<div class="bg-slate-900 text-white text-center py-1 border border-slate-900 flex items-center justify-between px-2 mb-1.5">
+<span class="text-[9px] font-mono tracking-wider font-semibold">PART-03</span>
+<span class="text-[11px] font-extrabold tracking-wider uppercase">BANK COPY</span>
+<span class="text-[8.5px] text-slate-300 font-mono">129-JUN26</span>
+</div>
+<!-- Authentic Institutional Masthead (No circular avatar) -->
+<div class="text-center border-b-2 border-slate-800 pb-1.5 mb-1.5">
+<h2 class="font-extrabold text-[12.5px] leading-tight text-slate-950 uppercase tracking-tight">
+                Sky Link Model High School
+              </h2>
+<p class="text-[9px] font-bold text-slate-700 uppercase tracking-normal">
+                Muzaffarabad (AJK) • Regd. No. 442/MZD
+              </p>
+<p class="text-[8.5px] text-slate-600 font-medium">
+                Ph: 0316-9006008, 05822-444009
+              </p>
+</div>
+<!-- Bank Details Box -->
+<div class="border border-slate-900 p-1.5 mb-1.5 bg-slate-50">
+<div class="flex justify-between items-baseline border-b border-slate-300 pb-0.5 mb-1">
+<span class="font-extrabold text-[10.5px] text-slate-950 uppercase tracking-wide">Bank of Azad Jammu &amp; Kashmir</span>
+<span class="text-[8.5px] font-semibold text-slate-600">Gojra Branch MZD</span>
+</div>
+<div class="grid grid-cols-12 text-[9px] gap-0.5 leading-tight">
+<span class="col-span-4 font-semibold text-slate-600">Account Title:</span>
+<span class="col-span-8 font-bold text-slate-900 uppercase">Sky Link Model High School</span>
+<span class="col-span-4 font-semibold text-slate-600">Account No:</span>
+<span class="col-span-8 font-mono font-extrabold text-slate-950 tracking-wider">0525393001</span>
+</div>
+</div>
+<!-- Student Info Table (Crisp Sharp Borders) -->
+<table class="challan-info-table mb-1.5">
+<tbody>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700 w-24">Student Name</td>
+<td class="font-extrabold text-slate-950 uppercase" colspan="3">MUNTAHA RASHID</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Father's Name</td>
+<td class="font-bold text-slate-800" colspan="3">M Rashid</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Student ID</td>
+<td class="font-mono font-bold text-slate-950">129</td>
+<td class="bg-slate-100 font-bold text-slate-700 w-12 text-right">Class:</td>
+<td class="font-bold text-slate-950">1st</td>
+</tr>
+<tr>
+<td class="bg-slate-100 font-bold text-slate-700">Fee Month</td>
+<td class="font-bold text-slate-900">Jun-2026</td>
+<td class="bg-slate-100 font-bold text-slate-700 text-right">Issue:</td>
+<td class="font-mono text-[8.5px] text-slate-700">31-May-26</td>
+</tr>
+</tbody>
+</table>
+<!-- Due Date Banner (Square, High Contrast) -->
+<div class="flex items-center justify-between border-2 border-slate-900 bg-amber-100 px-2 py-1 mb-1.5">
+<span class="text-[10px] font-extrabold uppercase text-slate-950 tracking-wide">DUE DATE:</span>
+<span class="font-mono font-extrabold text-[12px] text-red-700 tracking-wider">06-JUN-2026</span>
+</div>
+<!-- Current Month Fee Particulars Table -->
+<table class="challan-table mb-1.5">
+<thead>
+<tr class="bg-slate-200 text-slate-900 font-bold">
+<th class="text-left py-1">Fee Particulars</th>
+<th class="text-right w-24 py-1">Amount (Rs.)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="text-slate-800">Monthly Tuition Fee</td>
+<td class="text-right font-mono font-bold">2,200</td>
+</tr>
+<tr>
+<td class="text-slate-600">Discount / Concession</td>
+<td class="text-right font-mono text-slate-600">0</td>
+</tr>
+<tr>
+<td class="text-slate-600">Annual / Examination Fee</td>
+<td class="text-right font-mono text-slate-600">0</td>
+</tr>
+<tr class="bg-rose-50/70">
+<td class="font-bold text-red-900">Previous Arrears Balance</td>
+<td class="text-right font-mono font-extrabold text-red-700">20,800</td>
+</tr>
+<tr class="bg-slate-100 border-t-2 border-slate-900">
+<td class="font-extrabold uppercase text-[9.5px] text-slate-950">Payable within Due Date</td>
+<td class="text-right font-mono font-extrabold text-[11px] text-slate-950">Rs. 23,000</td>
+</tr>
+<tr class="bg-white text-[8.5px]">
+<td class="text-slate-600 font-semibold italic">Late Fee Surcharge (+Rs 500)</td>
+<td class="text-right font-mono font-bold text-slate-700">Rs. 23,500</td>
+</tr>
+</tbody>
+</table>
+<!-- Arrears Breakdown Table -->
+<div class="mb-1.5">
+<div class="border border-slate-900 border-b-0 bg-slate-100 px-1.5 py-0.5 flex justify-between items-center">
+<span class="text-[8.5px] font-extrabold uppercase tracking-wide text-slate-800">Arrears Breakdown</span>
+<span class="text-[8px] font-mono text-slate-600">Apr - May 2026</span>
+</div>
+<table class="challan-table text-[8.5px]">
+<thead>
+<tr class="bg-slate-50 text-slate-700">
+<th class="text-left font-bold py-0.5">Month</th>
+<th class="text-center font-bold py-0.5">Status</th>
+<th class="text-right font-bold py-0.5">Arrear Amount</th>
+</tr>
+</thead>
+<tbody class="font-mono">
+<tr>
+<td class="font-sans font-medium">Apr-2026</td>
+<td class="text-center text-red-700 font-bold font-sans">UNPAID</td>
+<td class="text-right font-bold">20,800</td>
+</tr>
+<tr>
+<td class="font-sans font-medium">May-2026</td>
+<td class="text-center text-red-700 font-bold font-sans">UNPAID</td>
+<td class="text-right font-bold">20,800</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Total Box (Crisp Square Pakistani Bank Challan Style) -->
+<div class="border-2 border-slate-950 bg-slate-50 p-1.5 mb-2">
+<div class="flex justify-between items-center">
+<div>
+<span class="block text-[8.5px] font-extrabold uppercase tracking-wider text-slate-700">Total Payable Amount</span>
+<span class="block font-mono font-extrabold text-[15px] text-slate-950 leading-tight">Rs. 23,000/-</span>
+</div>
+<div class="text-right">
+<span class="inline-block border border-slate-900 bg-white px-1.5 py-0.5 text-[8px] font-mono font-bold text-slate-900">
+                    CHALLAN # 129
+                  </span>
+</div>
+</div>
+<p class="text-[8px] font-bold text-slate-600 uppercase mt-0.5 pt-0.5 border-t border-slate-300">
+                Rupees Twenty Three Thousand Only
+              </p>
+</div>
+</div>
+<!-- Official Signature Block -->
+<div class="border-t border-slate-800 pt-1.5 mt-1">
+<div class="grid grid-cols-3 gap-1 text-center text-[8px]">
+<div>
+<div class="h-8 border border-slate-400 bg-slate-50 flex items-center justify-center text-[7px] font-bold text-slate-500 uppercase">
+                  Bank Stamp
+                </div>
+<span class="font-semibold text-slate-700 block mt-0.5">Stamp &amp; Date</span>
+</div>
+<div class="flex flex-col justify-end">
+<div class="border-b border-slate-900 mb-0.5"></div>
+<span class="font-semibold text-slate-700">Cashier / Teller</span>
+</div>
+<div class="flex flex-col justify-end">
+<div class="border-b border-slate-900 mb-0.5"></div>
+<span class="font-semibold text-slate-700">Authorized Officer</span>
+</div>
+</div>
+<p class="text-[7px] text-slate-500 text-center mt-1 leading-none uppercase tracking-tight">
+              Bank copy to be retained for daily branch scroll &amp; audit.
+            </p>
+</div>
+</section>
+</div>
+</div>
+</main>
+<!-- END: Three-Part Fee Challan Sheet -->
+</body></html>
