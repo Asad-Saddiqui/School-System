@@ -112,6 +112,8 @@ Pages.guide = {
               <li><strong>Collect Fee:</strong> record cash / bank / online / cheque payment (full or partial).</li>
               <li><strong>Bank Verify:</strong> after bank deposit, upload paid challan <em>image</em> → Verify &amp; Mark Paid.</li>
               <li><strong>Payments:</strong> list of all payment transactions (view challan image if attached).</li>
+              <li><strong>Expenses:</strong> record school costs by category, date, amount, payee, and payment method; filter or export the records as CSV.</li>
+              <li>Expenses can be edited or voided. Voided records remain in the audit history and are excluded from recorded expense totals.</li>
               <li><strong>Student Ledger:</strong> debit/credit history and outstanding balance.</li>
             </ul>
             <p>Arrears from unpaid prior months appear on the challan automatically when previous vouchers are unpaid.</p>

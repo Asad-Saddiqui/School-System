@@ -5,7 +5,10 @@ Pages.students = {
     root.innerHTML = `
       <div class="page-header">
         <div><p>Search, filter and manage student records.</p></div>
-        <button class="btn btn-primary" id="btn-add">+ Add Student</button>
+        <div class="btn-group">
+          <button class="btn btn-primary" id="btn-add">+ Add Student</button>
+          <button class="btn btn-secondary" id="btn-challan">Generate Active Challans</button>
+        </div>
       </div>
       <div class="panel">
         <div class="filter-bar">
@@ -17,6 +20,12 @@ Pages.students = {
             <select id="f-class"><option value="">All</option></select></div>
           <div class="form-group"><label>Status</label>
             <select id="f-status"><option value="">All</option><option>Active</option><option>Inactive</option></select></div>
+          <div class="form-group"><label>Month</label>
+            <select id="f-month">${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) => `<option value="${m}" ${m === new Date().getMonth()+1 ? 'selected' : ''}>${Utils.monthName(m)}</option>`).join('')}</select></div>
+          <div class="form-group"><label>Year</label>
+            <input id="f-year" type="number" value="${new Date().getFullYear()}" /></div>
+          <div class="form-group"><label>Due Date</label>
+            <input id="f-due" type="date" value="${Utils.today()}" /></div>
           <button class="btn btn-primary" id="btn-search">Search</button>
           <button class="btn btn-secondary" id="btn-reset">Reset</button>
           <button class="btn btn-secondary" id="btn-export">Export</button>
@@ -65,10 +74,38 @@ Pages.students = {
     };
 
     const openForm = async (row) => {
+      const guardiansList = await Utils.api(window.api.guardians.list, { status: 'Active' });
       const nextCode = row ? row.student_code : await Utils.api(window.api.students.nextId);
       const classes = await Utils.api(window.api.classes.list, {
         session_id: row?.enrollment?.session_id || sessions.find((s) => s.status === 'Active')?.id
       });
+      const selectedGuardian = row?.guardian || null;
+
+      const fillGuardianFields = (guardianId, modalEl) => {
+        const guardian = guardiansList.find((g) => Number(g.id) === Number(guardianId));
+        if (!guardian) {
+          modalEl.querySelector('#f-g-name').value = '';
+          modalEl.querySelector('#f-g-relation').value = 'Father';
+          modalEl.querySelector('#f-g-phone').value = '';
+          modalEl.querySelector('#f-g-alt-phone').value = '';
+          modalEl.querySelector('#f-g-email').value = '';
+          modalEl.querySelector('#f-g-cnic').value = '';
+          modalEl.querySelector('#f-g-profession').value = '';
+          modalEl.querySelector('#f-g-status').value = 'Active';
+          modalEl.querySelector('#f-g-address').value = '';
+          return;
+        }
+        modalEl.querySelector('#f-g-name').value = guardian.guardian_name || '';
+        modalEl.querySelector('#f-g-relation').value = guardian.relation_to_student || 'Father';
+        modalEl.querySelector('#f-g-phone').value = guardian.phone || '';
+        modalEl.querySelector('#f-g-alt-phone').value = guardian.alternate_phone || '';
+        modalEl.querySelector('#f-g-email').value = guardian.email || '';
+        modalEl.querySelector('#f-g-cnic').value = guardian.cnic || '';
+        modalEl.querySelector('#f-g-profession').value = guardian.profession || '';
+        modalEl.querySelector('#f-g-status').value = guardian.status || 'Active';
+        modalEl.querySelector('#f-g-address').value = guardian.address || '';
+      };
+
       const modal = Components.openModal({
         title: row ? 'Edit Student' : 'Add Student',
         wide: true,
@@ -124,6 +161,50 @@ Pages.students = {
               <div class="form-group"><label>Remarks</label>
                 <textarea id="f-remarks">${Utils.esc(row?.remarks || '')}</textarea></div>
             `
+          },
+          {
+            label: 'Guardian',
+            content: `
+              <div class="form-row cols-2">
+                <div class="form-group"><label>Existing Guardian</label>
+                  <select id="f-gid">
+                    <option value="">Create new guardian</option>
+                    ${Utils.optionList(guardiansList, 'id', (g) => `${g.guardian_name} — ${g.phone || 'No phone'}`, selectedGuardian?.id)}
+                  </select>
+                </div>
+                <div class="form-group"><label>Relation to Student</label>
+                  <input id="f-g-relation" value="${Utils.esc(selectedGuardian?.relation_to_student || 'Father')}" /></div>
+              </div>
+              <div class="form-row cols-2">
+                <div class="form-group"><label>Guardian Name <span class="req">*</span></label>
+                  <input id="f-g-name" value="${Utils.esc(selectedGuardian?.guardian_name || '')}" /></div>
+                <div class="form-group"><label>Guardian Phone</label>
+                  <input id="f-g-phone" value="${Utils.esc(selectedGuardian?.phone || '')}" /></div>
+              </div>
+              <div class="form-row cols-2">
+                <div class="form-group"><label>Alternate Phone</label>
+                  <input id="f-g-alt-phone" value="${Utils.esc(selectedGuardian?.alternate_phone || '')}" /></div>
+                <div class="form-group"><label>Email</label>
+                  <input id="f-g-email" type="email" value="${Utils.esc(selectedGuardian?.email || '')}" /></div>
+              </div>
+              <div class="form-row cols-2">
+                <div class="form-group"><label>CNIC</label>
+                  <input id="f-g-cnic" value="${Utils.esc(selectedGuardian?.cnic || '')}" /></div>
+                <div class="form-group"><label>Profession</label>
+                  <input id="f-g-profession" value="${Utils.esc(selectedGuardian?.profession || '')}" /></div>
+              </div>
+              <div class="form-row cols-2">
+                <div class="form-group"><label>Guardian Status</label>
+                  <select id="f-g-status">
+                    <option ${selectedGuardian?.status !== 'Inactive' ? 'selected' : ''}>Active</option>
+                    <option ${selectedGuardian?.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+                  </select>
+                </div>
+                <div class="form-group"><label>Guardian Address</label>
+                  <textarea id="f-g-address">${Utils.esc(selectedGuardian?.address || '')}</textarea>
+                </div>
+              </div>
+            `
           }
         ],
         footer: `<button class="btn btn-secondary" id="f-cancel">Cancel</button>
@@ -132,13 +213,34 @@ Pages.students = {
 
       const sidEl = modal.el.querySelector('#f-sid');
       const cidEl = modal.el.querySelector('#f-cid');
+      const guardianSelect = modal.el.querySelector('#f-gid');
       sidEl.onchange = async () => {
         const cls = await Utils.api(window.api.classes.list, { session_id: sidEl.value });
         cidEl.innerHTML = Utils.optionList(cls, 'id', 'class_name');
       };
+      guardianSelect.onchange = () => {
+        fillGuardianFields(guardianSelect.value, modal.el);
+      };
+      if (selectedGuardian) {
+        guardianSelect.value = String(selectedGuardian.id || '');
+        fillGuardianFields(guardianSelect.value, modal.el);
+      }
 
       modal.el.querySelector('#f-cancel').onclick = modal.close;
       modal.el.querySelector('#f-save').onclick = async () => {
+        const guardian = {
+          guardian_id: modal.el.querySelector('#f-gid').value ? Number(modal.el.querySelector('#f-gid').value) : null,
+          guardian_name: modal.el.querySelector('#f-g-name').value.trim(),
+          relation_to_student: modal.el.querySelector('#f-g-relation').value.trim() || 'Father',
+          phone: modal.el.querySelector('#f-g-phone').value.trim() || null,
+          alternate_phone: modal.el.querySelector('#f-g-alt-phone').value.trim() || null,
+          email: modal.el.querySelector('#f-g-email').value.trim() || null,
+          cnic: modal.el.querySelector('#f-g-cnic').value.trim() || null,
+          profession: modal.el.querySelector('#f-g-profession').value.trim() || null,
+          address: modal.el.querySelector('#f-g-address').value.trim() || null,
+          status: modal.el.querySelector('#f-g-status').value
+        };
+
         const data = {
           student_code: modal.el.querySelector('#f-code').value,
           student_name: modal.el.querySelector('#f-name').value.trim(),
@@ -152,10 +254,14 @@ Pages.students = {
           session_id: Number(sidEl.value),
           class_id: Number(cidEl.value),
           status: modal.el.querySelector('#f-st').value,
-          remarks: modal.el.querySelector('#f-remarks').value.trim() || null
+          remarks: modal.el.querySelector('#f-remarks').value.trim() || null,
+          guardian
         };
         if (!data.student_name || !data.father_name || !data.admission_date || !data.session_id || !data.class_id) {
           Utils.toast('Please fill required fields', 'error'); return;
+        }
+        if (!guardian.guardian_name) {
+          Utils.toast('Guardian name is required', 'error'); return;
         }
         try {
           if (row) await Utils.api(window.api.students.update, { id: row.id, ...data });
@@ -168,6 +274,49 @@ Pages.students = {
     };
 
     root.querySelector('#btn-add').onclick = () => openForm(null);
+    root.querySelector('#btn-challan').onclick = async () => {
+      const payload = {
+        session_id: Number(document.getElementById('f-session').value) || undefined,
+        class_id: Number(document.getElementById('f-class').value) || undefined,
+        month: Number(document.getElementById('f-month').value),
+        year: Number(document.getElementById('f-year').value),
+        due_date: document.getElementById('f-due').value
+      };
+
+      if (!payload.session_id) {
+        Utils.toast('Please select a session before generating challans', 'error');
+        return;
+      }
+      if (!payload.due_date || !payload.month || !payload.year) {
+        Utils.toast('Please select month, year and due date', 'error');
+        return;
+      }
+
+      try {
+        const preview = await Utils.api(window.api.vouchers.previewGenerate, payload);
+        if (preview.new_vouchers === 0) {
+          Utils.toast('No active student challans are due for this selection', 'warning');
+          return;
+        }
+
+        if (!Utils.confirmDialog(`Generate ${preview.new_vouchers} challans for active students in ${Utils.monthName(payload.month)} ${payload.year}?`)) {
+          return;
+        }
+
+        const res = await Utils.api(window.api.vouchers.generate, payload);
+        Utils.toast(`Generated ${res.count} challans`);
+        if (Utils.confirmDialog('Print these challans now?')) {
+          await Challan.printBatch({
+            session_id: payload.session_id,
+            class_id: payload.class_id,
+            month: payload.month,
+            year: payload.year
+          });
+        }
+      } catch (e) {
+        Utils.toast(e.message, 'error');
+      }
+    };
     root.querySelector('#btn-search').onclick = load;
     root.querySelector('#btn-reset').onclick = () => {
       document.getElementById('f-q').value = '';
@@ -180,6 +329,222 @@ Pages.students = {
       'student_code', 'student_name', 'father_name', 'phone', 'session_name', 'class_name', 'status', 'admission_date'
     ]);
     await load();
+  }
+};
+
+Pages.guardians = {
+  title: 'Guardians',
+  async render(root) {
+    root.innerHTML = `
+      <div class="page-header">
+        <div><p>Manage guardians and link them to students.</p></div>
+        <button class="btn btn-primary" id="btn-add">+ Add Guardian</button>
+      </div>
+      <div class="panel">
+        <div class="filter-bar">
+          <div class="form-group grow"><label>Search</label>
+            <input id="f-q" placeholder="Name, phone, CNIC" /></div>
+          <div class="form-group"><label>Status</label>
+            <select id="f-status"><option value="">All</option><option>Active</option><option>Inactive</option></select></div>
+          <button class="btn btn-primary" id="btn-search">Search</button>
+          <button class="btn btn-secondary" id="btn-reset">Reset</button>
+        </div>
+      </div>
+      <div id="list"></div>
+    `;
+
+    const load = async () => {
+      const filters = {
+        q: document.getElementById('f-q').value.trim() || undefined,
+        status: document.getElementById('f-status').value || undefined
+      };
+      const rows = await Utils.api(window.api.guardians.list, filters);
+      document.getElementById('list').innerHTML = Utils.table([
+        { key: 'guardian_name', label: 'Guardian' },
+        { key: 'relation_to_student', label: 'Relation' },
+        { key: 'phone', label: 'Phone' },
+        { key: 'cnic', label: 'CNIC' },
+        { key: 'status', label: 'Status', render: (r) => Utils.statusBadge(r.status) },
+        { key: 'student_count', label: 'Students' }
+      ], rows.map((r) => ({ ...r, student_count: r.student_count || r.students?.length || 0 })), (r) => `
+        <div class="btn-group compact">
+          <button class="btn btn-ghost btn-sm" data-edit="${r.id}">Edit</button>
+          <button class="btn btn-secondary btn-sm" data-students="${r.id}">Students</button>
+        </div>
+      `);
+
+      root.querySelectorAll('[data-edit]').forEach((b) => {
+        b.onclick = async () => {
+          const row = await Utils.api(window.api.guardians.get, Number(b.dataset.edit));
+          openForm(row);
+        };
+      });
+
+      root.querySelectorAll('[data-students]').forEach((b) => {
+        b.onclick = async () => {
+          const row = await Utils.api(window.api.guardians.get, Number(b.dataset.students));
+          openStudentsModal(row);
+        };
+      });
+    };
+
+    const openStudentsModal = async (row) => {
+      const guardian = row || await Utils.api(window.api.guardians.get, Number(row?.id));
+      const students = [...new Map((guardian.students || []).map((student) => [
+        Number(student.student_id),
+        student
+      ])).values()];
+      const modal = Components.openModal({
+        title: `${guardian.guardian_name} — Linked Students`,
+        wide: true,
+        body: `
+          <div class="form-row cols-3">
+            <div class="form-group"><label>Month</label>
+              <select id="g-month">${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) => `<option value="${m}" ${m === new Date().getMonth()+1 ? 'selected' : ''}>${Utils.monthName(m)}</option>`).join('')}</select></div>
+            <div class="form-group"><label>Year</label>
+              <input id="g-year" type="number" value="${new Date().getFullYear()}" /></div>
+            <div class="form-group"><label>Due Date</label>
+              <input id="g-due" type="date" value="${Utils.today()}" /></div>
+          </div>
+          <div class="panel" style="margin-top:12px">
+            <div id="guardian-students-list"></div>
+          </div>
+        `,
+        footer: `<button class="btn btn-secondary" id="g-close">Close</button>
+                 <button class="btn btn-primary" id="g-print">Print Combined Challan</button>`
+      });
+
+      const renderLinks = () => {
+        const list = students.length ? Utils.table([
+          { key: 'student_code', label: 'Student ID' },
+          { key: 'student_name', label: 'Student Name' },
+          { key: 'session_name', label: 'Session' },
+          { key: 'class_name', label: 'Class' },
+          { key: 'relation_to_student', label: 'Relation' }
+        ], students) : Utils.empty('No students linked to this guardian');
+        modal.el.querySelector('#guardian-students-list').innerHTML = list;
+      };
+
+      renderLinks();
+
+      modal.el.querySelector('#g-close').onclick = modal.close;
+      modal.el.querySelector('#g-print').onclick = async () => {
+        if (!students.length) {
+          Utils.toast('No linked students found', 'warning');
+          return;
+        }
+
+        const month = Number(modal.el.querySelector('#g-month').value);
+        const year = Number(modal.el.querySelector('#g-year').value);
+        if (!month || !year) {
+          Utils.toast('Please choose month and year', 'error');
+          return;
+        }
+
+        try {
+          const challans = [];
+          for (const student of students) {
+            const rows = await Utils.api(window.api.vouchers.list, {
+              student_id: Number(student.student_id || student.id),
+              month,
+              year
+            });
+            for (const voucher of rows) {
+              challans.push(await Utils.api(window.api.vouchers.challan, Number(voucher.id)));
+            }
+          }
+
+          if (!challans.length) {
+            Utils.toast('No challans found for these linked students in the selected month/year', 'warning');
+            return;
+          }
+
+          const guardianChallan = Challan.combineForGuardian(challans, guardian);
+          await Challan.openPrint(guardianChallan);
+        } catch (e) {
+          Utils.toast(e.message, 'error');
+        }
+      };
+    };
+
+    const openForm = async (row) => {
+      const modal = Components.openModal({
+        title: row ? 'Edit Guardian' : 'Add Guardian',
+        body: `
+          <div class="form-row cols-2">
+            <div class="form-group"><label>Guardian Name <span class="req">*</span></label>
+              <input id="f-name" value="${Utils.esc(row?.guardian_name || '')}" /></div>
+            <div class="form-group"><label>Relation to Student</label>
+              <input id="f-relation" value="${Utils.esc(row?.relation_to_student || 'Father')}" /></div>
+          </div>
+          <div class="form-row cols-2">
+            <div class="form-group"><label>Phone</label>
+              <input id="f-phone" value="${Utils.esc(row?.phone || '')}" /></div>
+            <div class="form-group"><label>Alternate Phone</label>
+              <input id="f-alt-phone" value="${Utils.esc(row?.alternate_phone || '')}" /></div>
+          </div>
+          <div class="form-row cols-2">
+            <div class="form-group"><label>Email</label>
+              <input id="f-email" type="email" value="${Utils.esc(row?.email || '')}" /></div>
+            <div class="form-group"><label>CNIC</label>
+              <input id="f-cnic" value="${Utils.esc(row?.cnic || '')}" /></div>
+          </div>
+          <div class="form-row cols-2">
+            <div class="form-group"><label>Profession</label>
+              <input id="f-profession" value="${Utils.esc(row?.profession || '')}" /></div>
+            <div class="form-group"><label>Status</label>
+              <select id="f-status">
+                <option ${row?.status !== 'Inactive' ? 'selected' : ''}>Active</option>
+                <option ${row?.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+              </select></div>
+          </div>
+          <div class="form-group"><label>Address</label>
+            <textarea id="f-address">${Utils.esc(row?.address || '')}</textarea></div>
+        `,
+        footer: `<button class="btn btn-secondary" id="f-cancel">Cancel</button>
+                 <button class="btn btn-primary" id="f-save">Save</button>`
+      });
+
+      modal.el.querySelector('#f-cancel').onclick = modal.close;
+      modal.el.querySelector('#f-save').onclick = async () => {
+        const payload = {
+          id: row?.id,
+          guardian_name: modal.el.querySelector('#f-name').value.trim(),
+          relation_to_student: modal.el.querySelector('#f-relation').value.trim() || 'Father',
+          phone: modal.el.querySelector('#f-phone').value.trim() || null,
+          alternate_phone: modal.el.querySelector('#f-alt-phone').value.trim() || null,
+          email: modal.el.querySelector('#f-email').value.trim() || null,
+          cnic: modal.el.querySelector('#f-cnic').value.trim() || null,
+          profession: modal.el.querySelector('#f-profession').value.trim() || null,
+          address: modal.el.querySelector('#f-address').value.trim() || null,
+          status: modal.el.querySelector('#f-status').value
+        };
+
+        if (!payload.guardian_name) {
+          Utils.toast('Guardian name is required', 'error');
+          return;
+        }
+
+        try {
+          if (row) await Utils.api(window.api.guardians.update, payload);
+          else await Utils.api(window.api.guardians.create, payload);
+          Utils.toast('Guardian saved');
+          modal.close();
+          load();
+        } catch (e) {
+          Utils.toast(e.message, 'error');
+        }
+      };
+    };
+
+    root.querySelector('#btn-add').onclick = () => openForm(null);
+    root.querySelector('#btn-search').onclick = load;
+    root.querySelector('#btn-reset').onclick = () => {
+      document.getElementById('f-q').value = '';
+      document.getElementById('f-status').value = '';
+      load();
+    };
+    load();
   }
 };
 

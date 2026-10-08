@@ -108,13 +108,17 @@ function clearTestData({ confirmPhrase, masterKey }, receiptsDir) {
     students: db.prepare('SELECT COUNT(*) AS c FROM students').get().c,
     vouchers: db.prepare('SELECT COUNT(*) AS c FROM fee_vouchers').get().c,
     payments: db.prepare('SELECT COUNT(*) AS c FROM payments').get().c,
+    expenses: db.prepare('SELECT COUNT(*) AS c FROM expenses').get().c,
+    guardians: db.prepare('SELECT COUNT(*) AS c FROM guardians').get().c,
     sessions: db.prepare('SELECT COUNT(*) AS c FROM academic_sessions').get().c
   };
+  const accountsRemoved = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role != 'Administrator'").get().c;
 
   const tx = db.transaction(() => {
     // Child → parent order
     db.exec(`
       DELETE FROM payments;
+      DELETE FROM expenses;
       DELETE FROM student_ledger;
       DELETE FROM fee_voucher_items;
       DELETE FROM fee_vouchers;
@@ -124,20 +128,23 @@ function clearTestData({ confirmPhrase, masterKey }, receiptsDir) {
       DELETE FROM fee_structures;
       DELETE FROM student_discounts;
       DELETE FROM student_enrollments;
+      DELETE FROM student_guardians;
       DELETE FROM students;
+      DELETE FROM guardians;
       DELETE FROM classes;
       DELETE FROM academic_sessions;
       DELETE FROM audit_logs;
       DELETE FROM sequences;
+      DELETE FROM users WHERE role != 'Administrator';
     `);
 
-    // Allow sample seed again later; never touch setup_completed / school profile
+    // Keep startup from recreating demo data after the database has been intentionally cleared.
     db.prepare(`
-      INSERT INTO settings (key, value) VALUES ('demo_data_seeded', '0')
+      INSERT INTO settings (key, value) VALUES ('demo_data_seeded', '1')
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `).run();
     db.prepare(`
-      INSERT INTO settings (key, value) VALUES ('arrears_sample_seeded', '0')
+      INSERT INTO settings (key, value) VALUES ('arrears_sample_seeded', '1')
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `).run();
   });
@@ -159,14 +166,16 @@ function clearTestData({ confirmPhrase, masterKey }, receiptsDir) {
   const user = getCurrentUser();
   audit('clear_test_data', 'administration', user?.id || null, before, {
     receiptsCleared,
-    kept: 'users + settings (initial setup)'
+    accountsRemoved,
+    kept: 'administrator accounts + settings (initial setup)'
   });
 
   return {
     success: true,
     removed: before,
+    accountsRemoved,
     receiptsCleared,
-    message: 'All test / operational data removed. Institute setup and admin users were kept.'
+    message: 'All operational data removed. Administrator accounts and institute settings were kept.'
   };
 }
 

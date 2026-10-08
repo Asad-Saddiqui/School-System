@@ -439,10 +439,11 @@ Pages.backup = {
         <div class="alert alert-danger">
           <strong>Danger — Permanent delete</strong>
           <ul class="alert-list">
-            <li>Deletes students, enrollments, classes, sessions</li>
-            <li>Deletes fee structures, discounts, vouchers, payments, ledger</li>
+            <li>Deletes students, guardians, enrollments, classes, and sessions</li>
+            <li>Deletes fee structures, discounts, vouchers, payments, expenses, and ledger</li>
             <li>Deletes audit logs and uploaded bank challan images</li>
-            <li><strong>Keeps:</strong> administrator users, institute settings, and initial setup</li>
+            <li>Removes non-administrator user accounts</li>
+            <li><strong>Keeps:</strong> administrator accounts, institute settings, and initial setup</li>
           </ul>
           <p style="margin:10px 0 0">Use this only to wipe <strong>test / sample data</strong> before going live. Take a backup first.</p>
         </div>
@@ -498,7 +499,7 @@ Pages.backup = {
       }
 
       const ok = await Utils.confirmDialog(
-        'This will permanently delete students, fees, vouchers and payments. Admin users and institute setup will remain. Continue?'
+        'This will permanently delete students, guardians, fees, payments, expenses, and other operational records, plus non-administrator accounts. Administrator accounts and institute settings will remain. Continue?'
       );
       if (!ok) return;
 

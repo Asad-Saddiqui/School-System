@@ -7,7 +7,7 @@ const { registerHandlers } = require('../ipc/handlers');
 let mainWindow = null;
 
 const APP_ICON = path.join(__dirname, '../../assets/app-icon.png');
-const APP_TITLE = 'Sky Link Institute Of Technology Muzaffarabad';
+const APP_TITLE = 'School System';
 
 function createWindow() {
   Menu.setApplicationMenu(null);
@@ -83,22 +83,32 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   if (process.platform === 'win32') {
-    app.setAppUserModelId('com.skylink.schoolfees');
+    app.setAppUserModelId('com.skylink.management');
   }
 
   const userDataPath = app.getPath('userData');
-  const dbDir = path.join(userDataPath, 'data');
-  if (!fs.existsSync(dbDir)) {
-    fs.mkdirSync(dbDir, { recursive: true });
-  }
+  try {
+    const dbDir = path.join(userDataPath, 'data');
+    if (!fs.existsSync(dbDir)) {
+      fs.mkdirSync(dbDir, { recursive: true });
+    }
 
-  await initDatabase(path.join(dbDir, 'school.db'));
-  registerHandlers(ipcMain, {
-    getMainWindow: () => mainWindow,
-    dialog,
-    getDbPath,
-    userDataPath
-  });
+    await initDatabase(path.join(dbDir, 'school.db'));
+    registerHandlers(ipcMain, {
+      getMainWindow: () => mainWindow,
+      dialog,
+      getDbPath,
+      userDataPath
+    });
+  } catch (err) {
+    console.error('Startup failed', err);
+    dialog.showErrorBox(
+      'School System — Startup Error',
+      String(err && err.message ? err.message : err)
+    );
+    app.quit();
+    return;
+  }
 
   ipcMain.handle('window:minimize', () => {
     if (mainWindow) mainWindow.minimize();

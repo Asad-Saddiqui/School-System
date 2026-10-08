@@ -35,6 +35,7 @@ const Challan = (() => {
     const school = data.school || {};
     const p = data.particulars || {};
     const arrears = data.arrears || [];
+    const guardianStudents = data.guardian_students || [];
     const cur = data.currency || 'Rs.';
     const ref = data.challan_ref || '';
     const badge = data.challan_badge || data.student_code || '';
@@ -82,6 +83,22 @@ const Challan = (() => {
       </div>
     </div>
 
+    ${guardianStudents.length ? `
+    <table class="info-table guardian-students-table">
+      <thead>
+        <tr><th colspan="4">Linked Students — ${esc(data.father_name || '')}</th></tr>
+        <tr><th>Student</th><th>Class</th><th>Due Date</th><th class="right">Amount</th></tr>
+      </thead>
+      <tbody>
+        ${guardianStudents.map((student) => `
+        <tr>
+          <td><strong>${esc(student.student_name)}</strong><br><span class="muted">${esc(student.student_code)}</span></td>
+          <td>${esc(student.class_name)}</td>
+          <td>${esc(student.due_banner || student.due_date)}</td>
+          <td class="right mono bold">${fmt(student.total)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>` : `
     <table class="info-table">
       <tr>
         <td class="lab">Student Name</td>
@@ -103,7 +120,7 @@ const Challan = (() => {
         <td class="lab right-lab">Issue:</td>
         <td class="val mono small">${esc(data.issue_date || '')}</td>
       </tr>
-    </table>
+    </table>`}
 
     <div class="due-banner">
       <span>DUE DATE:</span>
@@ -175,7 +192,7 @@ const Challan = (() => {
         </div>
         <div class="challan-badge">CHALLAN # ${esc(badge)}</div>
       </div>
-      <p class="words">${esc(data.total_words || '')}</p>
+      ${data.total_words ? `<p class="words">${esc(data.total_words)}</p>` : ''}
     </div>
   </div>
 
@@ -247,6 +264,9 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f1f5f9;color:#0f172a;fon
 
 .info-table,.fee-table{width:100%;border-collapse:collapse;margin-bottom:5px}
 .info-table td{border:1px solid #cbd5e1;padding:4px 6px;font-size:9px;line-height:1.3}
+.guardian-students-table th,.guardian-students-table td{border:1px solid #cbd5e1;padding:3px 4px;font-size:7.5px;line-height:1.2;vertical-align:top}
+.guardian-students-table th{background:#f1f5f9;font-weight:800;text-align:left}
+.guardian-students-table th.right{text-align:right}
 .info-table .lab{background:#f1f5f9;font-weight:800;color:#334155;width:82px;white-space:nowrap}
 .info-table .right-lab{width:44px;text-align:right}
 .info-table .val{font-weight:700;color:#0f172a}
@@ -374,6 +394,72 @@ ${pages}
 </html>`;
   }
 
+  function combineForGuardian(challans, guardian) {
+    const list = Array.isArray(challans) ? challans : [challans];
+    if (!list.length) throw new Error('No challans to combine');
+
+    const first = list[0];
+    const sum = (key) => list.reduce((total, challan) =>
+      total + Number(challan.particulars?.[key] || 0), 0);
+    const total = list.reduce((value, challan) => value + Number(challan.total || 0), 0);
+    const dueDates = [...new Set(list.map((challan) => challan.due_banner || challan.due_date).filter(Boolean))];
+    const combinedArrears = new Map();
+    for (const challan of list) {
+      for (const arrear of challan.arrears || []) {
+        const current = combinedArrears.get(arrear.month_label) || {
+          month_label: arrear.month_label,
+          status: 'UNPAID',
+          arrear: 0,
+          paid: 0
+        };
+        current.arrear += Number(arrear.arrear || 0);
+        current.paid += Number(arrear.paid || 0);
+        if (current.paid > 0) current.status = 'PARTIAL';
+        combinedArrears.set(arrear.month_label, current);
+      }
+    }
+    const arrears = [...combinedArrears.values()];
+    const studentNames = [...new Set(list.map((challan) => challan.class_name).filter(Boolean))];
+
+    return {
+      ...first,
+      challan_ref: `G-${guardian.id}-${first.fee_month}-${first.fee_year}`,
+      voucher_number: `Guardian ${guardian.guardian_name} — ${first.month_label}`,
+      challan_badge: `GUARDIAN ${guardian.id}`,
+      student_code: `${list.length} STUDENTS`,
+      student_name: list.map((challan) => challan.student_name).join(', '),
+      father_name: guardian.guardian_name,
+      class_name: studentNames.join(', '),
+      due_date: dueDates.length === 1 ? first.due_date : '',
+      due_banner: dueDates.length === 1 ? dueDates[0] : 'VARIES — SEE STUDENT DETAILS',
+      arrears,
+      arrears_range: arrears.length
+        ? `${arrears[0].month_label} - ${arrears[arrears.length - 1].month_label}`
+        : '',
+      particulars: {
+        ...first.particulars,
+        monthly_fee: sum('monthly_fee'),
+        discount: sum('discount'),
+        annual_fee: sum('annual_fee'),
+        arrear: sum('arrear'),
+        late_fee: sum('late_fee'),
+        payable: total,
+        after_late: list.reduce((value, challan) =>
+          value + Number(challan.particulars?.after_late || challan.total || 0), 0)
+      },
+      total,
+      total_words: '',
+      guardian_students: list.map((challan) => ({
+        student_name: challan.student_name,
+        student_code: challan.student_code,
+        class_name: challan.class_name,
+        due_date: challan.due_date,
+        due_banner: challan.due_banner,
+        total: challan.total
+      }))
+    };
+  }
+
   async function printByVoucherId(voucherId) {
     const data = await Utils.api(window.api.vouchers.challan, voucherId);
     await openPrint(data);
@@ -449,5 +535,5 @@ ${pages}
     return openPrint(data, { pdf: true });
   }
 
-  return { printByVoucherId, printBatch, openPrint, downloadPdf, documentHtml };
+  return { printByVoucherId, printBatch, openPrint, downloadPdf, documentHtml, combineForGuardian };
 })();

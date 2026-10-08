@@ -1,5 +1,5 @@
 const { getDb } = require('../database/db');
-const { requireAuth } = require('./helpers');
+const { requireAuth, getCurrentUser } = require('./helpers');
 const { roundMoney } = require('./calculations');
 
 function stats() {
@@ -40,6 +40,7 @@ function stats() {
   const fees = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN current_fee ELSE 0 END), 0) AS assigned,
+      COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN total_payable ELSE 0 END), 0) AS billed,
       COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN paid_amount ELSE 0 END), 0) AS collected,
       COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN remaining_balance ELSE 0 END), 0) AS outstanding,
       COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN discount ELSE 0 END), 0) AS discounts
@@ -69,6 +70,18 @@ function stats() {
     ) latest ON latest.max_id = fa.id AND latest.student_id = ai.student_id
   `).get();
 
+  const role = getCurrentUser()?.role;
+  let expenseStats = null;
+  if (role === 'Administrator' || role === 'Accountant') {
+    expenseStats = db.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN status = 'Recorded' THEN amount ELSE 0 END), 0) AS total,
+        COALESCE(SUM(CASE WHEN status = 'Recorded' AND expense_date >= date('now', 'start of month')
+          THEN amount ELSE 0 END), 0) AS month_total
+      FROM expenses
+    `).get();
+  }
+
   return {
     students: {
       total: students.total || 0,
@@ -80,12 +93,19 @@ function stats() {
     },
     fees: {
       total_assigned: roundMoney(fees.assigned || assignedFromAssignments.total),
+      total_billed: roundMoney(fees.billed),
       total_collected: roundMoney(fees.collected),
       total_outstanding: roundMoney(fees.outstanding),
       total_discounts: roundMoney(fees.discounts),
       month_collected: roundMoney(monthFees.collected),
       month_outstanding: roundMoney(monthFees.outstanding)
-    }
+    },
+    ...(expenseStats ? {
+      expenses: {
+        total: roundMoney(expenseStats.total),
+        month_total: roundMoney(expenseStats.month_total)
+      }
+    } : {})
   };
 }
 
@@ -129,6 +149,19 @@ function charts() {
     ORDER BY c.class_name
   `).all();
 
+  const role = getCurrentUser()?.role;
+  const monthlyExpenses = role === 'Administrator' || role === 'Accountant'
+    ? db.prepare(`
+      SELECT strftime('%Y-%m', expense_date) AS label,
+        COALESCE(SUM(amount), 0) AS value
+      FROM expenses
+      WHERE status = 'Recorded'
+      GROUP BY strftime('%Y-%m', expense_date)
+      ORDER BY label DESC
+      LIMIT 12
+    `).all().reverse().map((r) => ({ label: r.label, value: roundMoney(r.value) }))
+    : null;
+
   return {
     students_per_class: studentsPerClass,
     monthly_collection: monthlyCollection,
@@ -139,7 +172,8 @@ function charts() {
     class_wise_collection: classWiseCollection.map((r) => ({
       label: r.label,
       value: roundMoney(r.value)
-    }))
+    })),
+    ...(monthlyExpenses ? { monthly_expenses: monthlyExpenses } : {})
   };
 }
 

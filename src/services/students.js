@@ -1,4 +1,5 @@
 const { getDb } = require('../database/db');
+const guardians = require('./guardians');
 const { requireAuth, audit, getSetting } = require('./helpers');
 
 function nextId() {
@@ -87,7 +88,15 @@ function get(id) {
     WHERE e.student_id = ? AND e.status = 'Active'
     ORDER BY e.id DESC LIMIT 1
   `).get(id);
-  return { ...student, enrollment };
+  const guardian = getDb().prepare(`
+    SELECT g.*, sg.relation_to_student, sg.is_primary
+    FROM student_guardians sg
+    JOIN guardians g ON g.id = sg.guardian_id
+    WHERE sg.student_id = ?
+    ORDER BY sg.is_primary DESC, sg.id DESC
+    LIMIT 1
+  `).get(id);
+  return { ...student, enrollment, guardian };
 }
 
 function create(data) {
@@ -97,11 +106,27 @@ function create(data) {
     address, admission_date, session_id, class_id, status, remarks
   } = data;
 
+  const guardianInput = data.guardian || {
+    guardian_id: data.guardian_id || null,
+    guardian_name: data.guardian_name || null,
+    relation_to_student: data.relation_to_student || 'Father',
+    phone: data.guardian_phone || null,
+    alternate_phone: data.guardian_alternate_phone || null,
+    email: data.guardian_email || null,
+    cnic: data.guardian_cnic || null,
+    address: data.guardian_address || null,
+    profession: data.guardian_profession || null,
+    status: data.guardian_status || 'Active'
+  };
+
   if (!student_name || !father_name || !admission_date) {
     throw new Error('Student name, father name and admission date are required');
   }
   if (!session_id || !class_id) {
     throw new Error('Session and class are required for enrollment');
+  }
+  if (!guardianInput.guardian_name || !String(guardianInput.guardian_name).trim()) {
+    throw new Error('Guardian name is required');
   }
 
   const db = getDb();
@@ -126,6 +151,8 @@ function create(data) {
       VALUES (?, ?, ?, ?, 'Active')
     `).run(studentId, session_id, class_id, admission_date);
 
+    guardians.setStudentGuardian(studentId, guardianInput);
+
     return studentId;
   });
 
@@ -146,6 +173,23 @@ function update(data) {
   const db = getDb();
   const old = db.prepare('SELECT * FROM students WHERE id = ?').get(data.id);
   if (!old) throw new Error('Student not found');
+
+  const guardianInput = data.guardian || {
+    guardian_id: data.guardian_id || null,
+    guardian_name: data.guardian_name || null,
+    relation_to_student: data.relation_to_student || 'Father',
+    phone: data.guardian_phone || null,
+    alternate_phone: data.guardian_alternate_phone || null,
+    email: data.guardian_email || null,
+    cnic: data.guardian_cnic || null,
+    address: data.guardian_address || null,
+    profession: data.guardian_profession || null,
+    status: data.guardian_status || 'Active'
+  };
+
+  if (!guardianInput.guardian_name || !String(guardianInput.guardian_name).trim()) {
+    throw new Error('Guardian name is required');
+  }
 
   db.prepare(`
     UPDATE students SET
@@ -172,6 +216,8 @@ function update(data) {
         .run(data.class_id, active.id);
     }
   }
+
+  guardians.setStudentGuardian(data.id, guardianInput);
 
   audit('update', 'students', data.id, old, data);
   return { success: true };

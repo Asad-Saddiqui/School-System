@@ -344,15 +344,27 @@ a { color: var(--primary); text-decoration: none; }
   color: #fff;
   box-shadow: 0 4px 12px rgba(48, 64, 160, 0.35);
 }
+.sidebar-brand-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 .sidebar-brand strong {
   display: block;
-  font-size: 0.95rem;
+  font-size: 0.82rem;
+  line-height: 1.2;
   color: #ffffff;
   letter-spacing: 0.01em;
+  white-space: normal;
+  word-break: break-word;
 }
 .sidebar-brand span {
   color: #8fa0b5;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  white-space: normal;
+  word-break: break-word;
 }
 .sidebar-brand .brand-mark {
   border-radius: 0 !important;
@@ -723,6 +735,10 @@ textarea::placeholder {
   padding: 22px 24px;
   margin-bottom: 18px;
   border: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 .dash-hero h3 {
   font-size: 1.2rem;
@@ -732,6 +748,40 @@ textarea::placeholder {
 .dash-hero p {
   opacity: 0.85;
   font-size: 0.9rem;
+}
+.btn-hero {
+  flex-shrink: 0;
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.48);
+  background: rgba(255,255,255,0.1);
+}
+.btn-hero:hover { background: rgba(255,255,255,0.2); }
+.dash-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 10px;
+}
+.dash-section-heading .section-title { margin: 0 0 2px; }
+.dash-section-heading p {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+.dash-period {
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 5px 8px;
+}
+.dash-financial-grid .stat-card { min-height: 104px; }
+.card-note {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  margin-top: 4px;
 }
 
 .stat-grid {
@@ -1083,6 +1133,8 @@ table.data .num {
   }
 }
 @media (max-width: 800px) {
+  .dash-hero { align-items: flex-start; flex-direction: column; }
+  .dash-section-heading { align-items: flex-start; }
   .sidebar { width: 200px; }
   .form-row, .form-row.cols-3, .form-row.cols-4, .form-row.cols-5 {
     grid-template-columns: minmax(0, 1fr);

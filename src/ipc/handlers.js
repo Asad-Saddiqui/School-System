@@ -12,6 +12,8 @@ const dashboard = require('../services/dashboard');
 const reports = require('../services/reports');
 const settings = require('../services/settings');
 const backup = require('../services/backup');
+const guardians = require('../services/guardians');
+const expenses = require('../services/expenses');
 
 function wrap(fn) {
   return async (...args) => {
@@ -84,6 +86,13 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('students:search', wrap((_, f) => students.search(f || {})));
   ipcMain.handle('students:nextId', wrap(() => students.nextId()));
 
+  // Guardians
+  ipcMain.handle('guardians:list', wrap((_, f) => guardians.list(f || {})));
+  ipcMain.handle('guardians:get', wrap((_, id) => guardians.get(id)));
+  ipcMain.handle('guardians:create', wrap((_, data) => guardians.create(data)));
+  ipcMain.handle('guardians:update', wrap((_, data) => guardians.update(data)));
+  ipcMain.handle('guardians:setStudentGuardian', wrap((_, data) => guardians.setStudentGuardian(data.student_id, data)));
+
   // Enrollments
   ipcMain.handle('enrollments:list', wrap((_, f) => enrollments.list(f || {})));
   ipcMain.handle('enrollments:create', wrap((_, data) => enrollments.create(data)));
@@ -125,6 +134,12 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('payments:verifyBank', wrap((_, data) => payments.verifyBankChallan(data)));
   ipcMain.handle('payments:list', wrap((_, f) => payments.list(f || {})));
   ipcMain.handle('payments:byVoucher', wrap((_, id) => payments.byVoucher(id)));
+
+  // Expenses
+  ipcMain.handle('expenses:list', wrap((_, f) => expenses.list(f || {})));
+  ipcMain.handle('expenses:create', wrap((_, data) => expenses.create(data)));
+  ipcMain.handle('expenses:update', wrap((_, data) => expenses.update(data)));
+  ipcMain.handle('expenses:void', wrap((_, id) => expenses.voidExpense(id)));
 
   ipcMain.handle('payments:pickChallanImage', wrap(async () => {
     const win = getMainWindow();

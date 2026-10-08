@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
-  <title>Sky Link Institute Of Technology Muzaffarabad</title>
+  <title>Sky Link Management</title>
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
     <div class="titlebar-drag">
       <div class="titlebar-brand">
         <img class="titlebar-logo" src="assets/logo.png" alt="" />
-        <span class="titlebar-text">Sky Link Institute Of Technology Muzaffarabad</span>
+        <span id="titlebar-school-name" class="titlebar-text">Sky Link Management</span>
       </div>
     </div>
     <div class="titlebar-controls">
@@ -200,9 +200,9 @@
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
           <img class="brand-logo sm" src="assets/logo.png" alt="" />
-          <div>
-            <strong>Sky Link</strong>
-            <span>Fee Management</span>
+          <div class="sidebar-brand-copy">
+            <strong id="sidebar-school-name">Sky Link</strong>
+            <span id="sidebar-school-tag">Fee Management</span>
           </div>
         </div>
         <nav class="sidebar-nav custom-scroll" id="sidebar-nav"></nav>
@@ -236,6 +236,7 @@
   <script src="js/pages/students.js"></script>
   <script src="js/pages/fee-structures.js"></script>
   <script src="js/pages/discounts.js"></script>
+  <script src="js/pages/expenses.js"></script>
   <script src="js/pages/reports.js"></script>
   <script src="js/pages/guide.js"></script>
   <script src="js/app.js"></script>

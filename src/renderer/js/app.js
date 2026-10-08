@@ -21,6 +21,7 @@ const App = (() => {
       roles: ['Administrator', 'Staff', 'Accountant'],
       tabs: [
         { id: 'students', label: 'Students', page: 'students', roles: ['Administrator', 'Staff', 'Accountant'] },
+        { id: 'guardians', label: 'Guardians', page: 'guardians', roles: ['Administrator', 'Staff', 'Accountant'] },
         { id: 'enrollments', label: 'Enrollment', page: 'enrollments', roles: ['Administrator', 'Staff'] }
       ]
     },
@@ -42,6 +43,7 @@ const App = (() => {
       tabs: [
         { id: 'collection', label: 'Collect Fee', page: 'collection' },
         { id: 'payments', label: 'Payments', page: 'payments' },
+        { id: 'expenses', label: 'Expenses', page: 'expenses' },
         { id: 'ledger', label: 'Student Ledger', page: 'ledger' }
       ]
     },
@@ -73,6 +75,43 @@ const App = (() => {
   let currentUser = null;
   let currentNavId = 'dashboard';
   let currentTabId = null;
+  let schoolProfile = null;
+
+  function normalizeSchoolProfile(data) {
+    const settings = data || {};
+    const name = (settings.school_name || '').trim();
+    const shortCode = (settings.school_short_code || '').trim();
+    const tagline = shortCode ? `Code: ${shortCode}` : 'Fee Management';
+    return {
+      name: name || 'Sky Link Management',
+      shortCode,
+      tagline,
+      address: (settings.school_address || '').trim(),
+      phone: (settings.school_phone || '').trim(),
+      phone2: (settings.school_phone_2 || '').trim()
+    };
+  }
+
+  async function loadSchoolProfile() {
+    try {
+      const settings = await Utils.api(window.api.settings.get);
+      schoolProfile = normalizeSchoolProfile(settings);
+    } catch (_) {
+      schoolProfile = normalizeSchoolProfile({
+        school_name: 'Sky Link Management',
+        school_short_code: 'SLIT',
+        school_address: '',
+        school_phone: ''
+      });
+    }
+    const titleBar = document.getElementById('titlebar-school-name');
+    const sidebarName = document.getElementById('sidebar-school-name');
+    const sidebarTag = document.getElementById('sidebar-school-tag');
+    if (titleBar) titleBar.textContent = schoolProfile.name;
+    if (sidebarName) sidebarName.textContent = schoolProfile.name;
+    if (sidebarTag) sidebarTag.textContent = schoolProfile.shortCode ? `Code: ${schoolProfile.shortCode}` : 'Fee Management';
+    document.title = `${schoolProfile.name} | Sky Link Management`;
+  }
 
   function canSeeRoles(roles) {
     if (!currentUser) return false;
@@ -196,6 +235,7 @@ const App = (() => {
 
   async function showApp(user) {
     currentUser = user;
+    await loadSchoolProfile();
     document.getElementById('auth-bg')?.classList.add('hidden');
     document.getElementById('splash-screen')?.classList.add('hidden');
     document.getElementById('setup-screen')?.classList.add('hidden');
@@ -246,6 +286,12 @@ const App = (() => {
     qSel.innerHTML = (status.recoveryQuestions || []).map((q) =>
       `<option value="${Utils.esc(q)}">${Utils.esc(q)}</option>`
     ).join('');
+    const defaultName = d.school_name || 'Sky Link Management';
+    const titleBar = document.getElementById('titlebar-school-name');
+    const sidebarName = document.getElementById('sidebar-school-name');
+    if (titleBar) titleBar.textContent = defaultName;
+    if (sidebarName) sidebarName.textContent = defaultName;
+    document.title = `${defaultName} | Sky Link Management`;
     setSetupStep(1);
   }
 
@@ -310,13 +356,18 @@ const App = (() => {
     try {
       const status = await Utils.api(window.api.setup.status);
       if (status.needsSetup) {
+        await loadSchoolProfile();
         showSetup(status);
         return;
       }
       const cur = await Utils.api(window.api.getCurrentUser);
       if (cur.user) await showApp(cur.user);
-      else showLogin();
+      else {
+        await loadSchoolProfile();
+        showLogin();
+      }
     } catch (_) {
+      await loadSchoolProfile();
       showLogin();
     }
   }

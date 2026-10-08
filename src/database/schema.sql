@@ -52,6 +52,32 @@ CREATE TABLE IF NOT EXISTS students (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS guardians (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guardian_name TEXT NOT NULL,
+  relation_to_student TEXT NOT NULL DEFAULT 'Guardian',
+  phone TEXT,
+  alternate_phone TEXT,
+  email TEXT,
+  cnic TEXT,
+  address TEXT,
+  profession TEXT,
+  status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS student_guardians (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
+  relation_to_student TEXT NOT NULL DEFAULT 'Guardian',
+  is_primary INTEGER NOT NULL DEFAULT 1 CHECK(is_primary IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(student_id)
+);
+
 CREATE TABLE IF NOT EXISTS student_enrollments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER NOT NULL REFERENCES students(id),
@@ -168,6 +194,23 @@ CREATE TABLE IF NOT EXISTS payments (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  payee TEXT,
+  amount REAL NOT NULL CHECK(amount > 0),
+  expense_date TEXT NOT NULL,
+  payment_method TEXT NOT NULL CHECK(payment_method IN ('Cash', 'Bank', 'Online Transfer', 'Cheque', 'Other')),
+  reference_number TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'Recorded' CHECK(status IN ('Recorded', 'Voided')),
+  created_by INTEGER REFERENCES users(id),
+  updated_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS student_ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER NOT NULL REFERENCES students(id),
@@ -212,5 +255,7 @@ CREATE INDEX IF NOT EXISTS idx_enrollments_class ON student_enrollments(class_id
 CREATE INDEX IF NOT EXISTS idx_vouchers_student ON fee_vouchers(student_id);
 CREATE INDEX IF NOT EXISTS idx_vouchers_status ON fee_vouchers(status);
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date);
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status);
 CREATE INDEX IF NOT EXISTS idx_ledger_student ON student_ledger(student_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);

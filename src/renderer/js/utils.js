@@ -32,6 +32,8 @@ const Utils = (() => {
       'Partially Paid': 'badge-partial',
       Overdue: 'badge-overdue',
       Cancelled: 'badge-cancelled',
+      Recorded: 'badge-active',
+      Voided: 'badge-cancelled',
       Promoted: 'badge-info',
       Completed: 'badge-info',
       Withdrawn: 'badge-inactive'

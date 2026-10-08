@@ -45,6 +45,15 @@ const api = {
     nextId: () => ipcRenderer.invoke('students:nextId')
   },
 
+  // Guardians
+  guardians: {
+    list: (filters) => ipcRenderer.invoke('guardians:list', filters),
+    get: (id) => ipcRenderer.invoke('guardians:get', id),
+    create: (data) => ipcRenderer.invoke('guardians:create', data),
+    update: (data) => ipcRenderer.invoke('guardians:update', data),
+    setStudentGuardian: (data) => ipcRenderer.invoke('guardians:setStudentGuardian', data)
+  },
+
   // Enrollments
   enrollments: {
     list: (filters) => ipcRenderer.invoke('enrollments:list', filters),
@@ -99,6 +108,14 @@ const api = {
     byVoucher: (voucherId) => ipcRenderer.invoke('payments:byVoucher', voucherId),
     pickChallanImage: () => ipcRenderer.invoke('payments:pickChallanImage'),
     getChallanImage: (fileName) => ipcRenderer.invoke('payments:getChallanImage', fileName)
+  },
+
+  // Expenses
+  expenses: {
+    list: (filters) => ipcRenderer.invoke('expenses:list', filters),
+    create: (data) => ipcRenderer.invoke('expenses:create', data),
+    update: (data) => ipcRenderer.invoke('expenses:update', data),
+    void: (id) => ipcRenderer.invoke('expenses:void', id)
   },
 
   // Ledger

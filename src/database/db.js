@@ -134,9 +134,14 @@ class DatabaseWrapper {
 
 async function initDatabase(filePath) {
   dbPath = filePath;
-  const sqlJsRoot = path.dirname(require.resolve('sql.js/package.json'));
+
+  // Packaged Electron: resolve sql.js dist (wasm must load from asar.unpacked when present)
+  let sqlDist = path.dirname(require.resolve('sql.js'));
+  if (sqlDist.includes(`${path.sep}app.asar${path.sep}`)) {
+    sqlDist = sqlDist.replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`);
+  }
   SQL = await initSqlJs({
-    locateFile: (file) => path.join(sqlJsRoot, 'dist', file)
+    locateFile: (file) => path.join(sqlDist, file)
   });
 
   if (fs.existsSync(filePath)) {
@@ -186,6 +191,38 @@ function runMigrations() {
       INSERT INTO settings (key, value) VALUES ('setup_completed', '1')
       ON CONFLICT(key) DO NOTHING
     `).run();
+  }
+
+  // Guardian feature compatibility for existing databases
+  const guardianTable = wrapper.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'guardians'").get();
+  if (!guardianTable) {
+    wrapper.exec(`
+      CREATE TABLE IF NOT EXISTS guardians (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guardian_name TEXT NOT NULL,
+        relation_to_student TEXT NOT NULL DEFAULT 'Guardian',
+        phone TEXT,
+        alternate_phone TEXT,
+        email TEXT,
+        cnic TEXT,
+        address TEXT,
+        profession TEXT,
+        status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS student_guardians (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
+        relation_to_student TEXT NOT NULL DEFAULT 'Guardian',
+        is_primary INTEGER NOT NULL DEFAULT 1 CHECK(is_primary IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(student_id)
+      );
+    `);
   }
 }
 

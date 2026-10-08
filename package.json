@@ -1,11 +1,13 @@
 {
-  "name": "school-fee-management",
-  "version": "1.0.0",
-  "description": "Sky Link Institute Of Technology Muzaffarabad — Student & Fee Management System",
+  "name": "school-system",
+  "version": "1.0.2",
+  "description": "School System — Student, Fee, and Expense Management",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis",
+    "icons": "node scripts/prepare-icons.js ico",
+    "predist": "node scripts/prepare-icons.js ico",
+    "dist": "electron-builder --win",
     "dist:dir": "electron-builder --win dir",
     "postinstall": "echo Dependencies installed"
   },
@@ -17,11 +19,13 @@
   },
   "devDependencies": {
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "png-to-ico": "^2.1.8",
+    "rcedit": "^4.0.1"
   },
   "build": {
-    "appId": "com.skylink.feemanagement",
-    "productName": "Sky Link Fee Management",
+    "appId": "com.skylink.management",
+    "productName": "School System",
     "copyright": "Copyright © Sky Link Institute Of Technology Muzaffarabad",
     "directories": {
       "output": "release",
@@ -36,6 +40,7 @@
     "asarUnpack": [
       "**/node_modules/sql.js/dist/**"
     ],
+    "afterPack": "./scripts/after-pack.js",
     "win": {
       "target": [
         {
@@ -43,10 +48,17 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "icon": "assets/app-icon.png",
-      "artifactName": "SkyLink-Fee-Management-Setup-${version}.${ext}"
+      "icon": "build/icon.ico",
+      "artifactName": "School-System-${version}-${os}-${arch}.${ext}",
+      "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
@@ -55,12 +67,16 @@
       "allowElevation": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Sky Link Fee Management",
-      "uninstallDisplayName": "Sky Link Fee Management",
-      "installerIcon": "assets/app-icon.png",
-      "uninstallerIcon": "assets/app-icon.png",
-      "installerHeaderIcon": "assets/app-icon.png",
+      "shortcutName": "School System",
+      "uninstallDisplayName": "School System",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "artifactName": "School-System-Setup-${version}.${ext}",
       "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "School-System-Portable-${version}.${ext}"
     }
   }
 }
