@@ -90,6 +90,7 @@ const api = {
 
   // Vouchers
   vouchers: {
+    addPending: (data) => ipcRenderer.invoke('vouchers:addPending', data),
     previewGenerate: (data) => ipcRenderer.invoke('vouchers:previewGenerate', data),
     generate: (data) => ipcRenderer.invoke('vouchers:generate', data),
     list: (filters) => ipcRenderer.invoke('vouchers:list', filters),

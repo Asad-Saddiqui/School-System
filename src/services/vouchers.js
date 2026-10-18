@@ -1,5 +1,5 @@
 const { getDb } = require('../database/db');
-const { requireAuth, audit, getSetting, getSettingsMap } = require('./helpers');
+const { requireAuth, requireRole, audit, getSetting, getSettingsMap } = require('./helpers');
 const {
   roundMoney, computeTotalPayable, computeOutstanding,
   determineVoucherStatus
@@ -476,6 +476,53 @@ function getChallan(voucherId) {
   };
 }
 
+function addPending(data) {
+  requireRole('Administrator', 'Accountant');
+  const studentId = Number(data.student_id);
+  const sessionId = Number(data.session_id);
+  const month = Number(data.month);
+  const year = Number(data.year);
+  const amount = roundMoney(data.amount);
+  if (!Number.isInteger(studentId) || !Number.isInteger(sessionId) ||
+      !Number.isInteger(month) || month < 1 || month > 12 ||
+      !Number.isInteger(year) || year < 1900 || year > 9999 ||
+      !Number.isFinite(Number(data.amount)) || amount <= 0) {
+    throw new Error('Select a student, session, valid month/year and an amount greater than zero');
+  }
+  const dueDate = String(data.due_date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
+      !Number.isFinite(Date.parse(dueDate)) || new Date(dueDate).toISOString().slice(0, 10) !== dueDate) {
+    throw new Error('Enter a valid due date');
+  }
+  const db = getDb();
+  const enrollment = db.prepare('SELECT * FROM student_enrollments WHERE student_id = ? AND session_id = ?').get(studentId, sessionId);
+  if (!enrollment) throw new Error('Student is not enrolled in the selected session');
+  if (db.prepare('SELECT id FROM fee_vouchers WHERE student_id = ? AND session_id = ? AND fee_month = ? AND fee_year = ?').get(studentId, sessionId, month, year)) {
+    throw new Error('A voucher already exists for this student and month. Check its remaining balance in Monthly Vouchers.');
+  }
+  const id = db.transaction(() => {
+    const number = generateVoucherNumber(year);
+    const status = determineVoucherStatus({ totalPayable: amount, paidAmount: 0, dueDate });
+    const result = db.prepare(`INSERT INTO fee_vouchers
+      (voucher_number, student_id, enrollment_id, session_id, class_id, fee_month, fee_year,
+       due_date, current_fee, total_payable, remaining_balance, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      number, studentId, enrollment.id, sessionId, enrollment.class_id, month, year,
+      dueDate, amount, amount, amount, status);
+    const voucherId = result.lastInsertRowid;
+    db.prepare('INSERT INTO fee_voucher_items (voucher_id, component_name, amount, frequency) VALUES (?, ?, ?, ?)')
+      .run(voucherId, 'Previous / Pending Fee', amount, 'Monthly');
+    const balance = db.prepare('SELECT balance FROM student_ledger WHERE student_id = ? ORDER BY id DESC LIMIT 1').get(studentId);
+    db.prepare(`INSERT INTO student_ledger (student_id, entry_date, description, debit, credit, balance, reference_type, reference_id)
+      VALUES (?, date('now'), ?, ?, 0, ?, 'voucher', ?)`).run(
+      studentId, `Pending fee ${month}/${year} - ${number}`, amount,
+      roundMoney(Number(balance?.balance || 0) + amount), voucherId);
+    audit('create', 'vouchers', voucherId, null, { student_id: studentId, session_id: sessionId, month, year, amount, source: 'single_pending_fee' });
+    return voucherId;
+  })();
+  return { success: true, id };
+}
+
 function getChallanBatch(filters = {}) {
   requireAuth();
   const rows = list({
@@ -492,5 +539,5 @@ function getChallanBatch(filters = {}) {
 
 module.exports = {
   previewGenerate, generate, list, search, get, cancel, refreshVoucherStatus,
-  getChallan, getChallanBatch
+  getChallan, getChallanBatch, addPending
 };

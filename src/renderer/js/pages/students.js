@@ -63,12 +63,50 @@ Pages.students = {
           { key: 'status', label: 'Status', render: (r) => Utils.statusBadge(r.status) }
         ],
         lastRows,
-        (r) => `<button class="btn btn-ghost btn-sm" data-edit="${r.id}">Edit</button>`
+        (r) => `<button class="btn btn-ghost btn-sm" data-edit="${r.id}">Edit</button>
+          <button class="btn btn-secondary btn-sm" data-pending="${r.id}">Add Previous / Pending Fee</button>`
       );
       root.querySelectorAll('[data-edit]').forEach((b) => {
         b.onclick = async () => {
           const st = await Utils.api(window.api.students.get, Number(b.dataset.edit));
           openForm(st);
+        };
+      });
+      root.querySelectorAll('[data-pending]').forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const st = await Utils.api(window.api.students.get, Number(b.dataset.pending));
+            const now = new Date();
+            now.setDate(1);
+            now.setMonth(now.getMonth() - 1);
+            const modal = Components.openModal({
+              title: `Add Previous / Pending Fee - ${st.student_name}`,
+              body: `<p>Enter only the unpaid amount for this student and month. If a voucher already exists, check its remaining balance instead.</p>
+                <div class="form-group"><label>Session</label><select id="pf-session">${Utils.optionList(sessions, 'id', 'session_name', st.enrollment?.session_id)}</select></div>
+                <div class="form-row">
+                  <div class="form-group"><label>Month</label><select id="pf-month">${Array.from({length:12}, (_,i) => `<option value="${i+1}" ${i === now.getMonth() ? 'selected' : ''}>${Utils.monthName(i+1)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label>Year</label><input id="pf-year" type="number" min="1900" max="9999" value="${now.getFullYear()}" /></div>
+                </div>
+                <div class="form-group"><label>Pending Amount (Rs.)</label><input id="pf-amount" type="number" min="0.01" step="0.01" /></div>
+                <div class="form-group"><label>Due Date</label><input id="pf-due" type="date" value="${Utils.today()}" /></div>`,
+              footer: `<button class="btn btn-secondary" id="pf-cancel">Cancel</button><button class="btn btn-primary" id="pf-save">Add Pending Fee</button>`
+            });
+            modal.el.querySelector('#pf-cancel').onclick = () => modal.close();
+            modal.el.querySelector('#pf-save').onclick = async () => {
+              const save = modal.el.querySelector('#pf-save');
+              save.disabled = true;
+              try {
+                const value = (id) => modal.el.querySelector(id).value;
+                await Utils.api(window.api.vouchers.addPending, {
+                  student_id: st.id, session_id: Number(value('#pf-session')),
+                  month: Number(value('#pf-month')), year: Number(value('#pf-year')),
+                  amount: Number(value('#pf-amount')), due_date: value('#pf-due')
+                });
+                modal.close();
+                Utils.toast('Pending fee added. View it in Monthly Vouchers or Collection.');
+              } catch (e) { Utils.toast(e.message, 'error'); save.disabled = false; }
+            };
+          } catch (e) { Utils.toast(e.message, 'error'); }
         };
       });
     };

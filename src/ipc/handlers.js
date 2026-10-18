@@ -122,6 +122,7 @@ function registerHandlers(ipcMain, ctx) {
   // Vouchers
   ipcMain.handle('vouchers:previewGenerate', wrap((_, data) => vouchers.previewGenerate(data)));
   ipcMain.handle('vouchers:generate', wrap((_, data) => vouchers.generate(data)));
+  ipcMain.handle('vouchers:addPending', wrap((_, data) => vouchers.addPending(data)));
   ipcMain.handle('vouchers:list', wrap((_, f) => vouchers.list(f || {})));
   ipcMain.handle('vouchers:get', wrap((_, id) => vouchers.get(id)));
   ipcMain.handle('vouchers:search', wrap((_, f) => vouchers.search(f || {})));
