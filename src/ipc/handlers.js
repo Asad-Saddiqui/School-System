@@ -14,6 +14,8 @@ const settings = require('../services/settings');
 const backup = require('../services/backup');
 const guardians = require('../services/guardians');
 const expenses = require('../services/expenses');
+const googleDrive = require('../services/google-drive');
+const { requireRole } = require('../services/helpers');
 
 function wrap(fn) {
   return async (...args) => {
@@ -27,7 +29,7 @@ function wrap(fn) {
 }
 
 function registerHandlers(ipcMain, ctx) {
-  const { getMainWindow, dialog, userDataPath } = ctx;
+  const { getMainWindow, dialog, userDataPath, shell } = ctx;
   const path = require('path');
   const fs = require('fs');
 
@@ -201,6 +203,26 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('audit:list', wrap((_, f) => settings.listAudit(f || {})));
 
   // Backup
+  ipcMain.handle('backup:status', wrap(() => backup.getBackupStatus()));
+  ipcMain.handle('backup:run', wrap(() => backup.runBackup()));
+  ipcMain.handle('backup:chooseFolder', wrap((_, kind) => backup.configureBackupFolders(dialog, getMainWindow(), kind)));
+  ipcMain.handle('backup:disconnectDrive', wrap(() => backup.disconnectDrive()));
+  ipcMain.handle('backup:googleConfigure', wrap(() => googleDrive.configure(dialog, getMainWindow())));
+  ipcMain.handle('backup:googleConnect', wrap(() => googleDrive.connect()));
+  ipcMain.handle('backup:googleDisconnect', wrap(() => googleDrive.disconnect()));
+  ipcMain.handle('backup:googleHelp', wrap(() => {
+    requireRole('Administrator');
+    return shell.openExternal('https://developers.google.com/workspace/drive/api/quickstart/js#authorize_credentials_for_a_desktop_application');
+  }));
+  ipcMain.handle('backup:openFolder', wrap(async (_, kind = 'local') => {
+    const status = backup.getBackupStatus();
+    const folder = kind === 'googleDrive' ? status.driveFolder : kind === 'local' ? status.localFolder : null;
+    if (!folder) throw new Error('Choose a backup folder first.');
+    if (!fs.existsSync(folder)) throw new Error('Backup folder is unavailable. Choose another folder in Backup & Restore.');
+    const error = await shell.openPath(folder);
+    if (error) throw new Error(error);
+    return { success: true };
+  }));
   ipcMain.handle('backup:create', wrap(async () => {
     return backup.createBackup(dialog, getMainWindow());
   }));

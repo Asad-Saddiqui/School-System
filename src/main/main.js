@@ -1,10 +1,23 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { initDatabase, getDbPath } = require('../database/db');
+const { initDatabase, getDbPath, closeDatabase } = require('../database/db');
+const backup = require('../services/backup');
+const googleDrive = require('../services/google-drive');
 const { registerHandlers } = require('../ipc/handlers');
 
 let mainWindow = null;
+
+// sql.js keeps a database in memory; only one process may own the live file.
+const ownsDatabase = app.requestSingleInstanceLock();
+if (!ownsDatabase) app.quit();
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
 
 const APP_ICON = path.join(__dirname, '../../assets/app-icon.png');
 const APP_TITLE = 'School System';
@@ -82,6 +95,7 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  if (!ownsDatabase) return;
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.skylink.management');
   }
@@ -94,10 +108,15 @@ app.whenReady().then(async () => {
     }
 
     await initDatabase(path.join(dbDir, 'school.db'));
+    googleDrive.initialize({ userDataPath, safeStorage, shell });
+    // Local snapshot starts immediately; network uploads never block opening the app.
+    backup.startupBackup({ userDataPath, downloadsPath: app.getPath('downloads') })
+      .catch((err) => console.error('Automatic backup failed:', err.message));
     registerHandlers(ipcMain, {
       getMainWindow: () => mainWindow,
       dialog,
       getDbPath,
+      shell,
       userDataPath
     });
   } catch (err) {
@@ -260,4 +279,8 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('will-quit', () => {
+  if (ownsDatabase) closeDatabase();
 });

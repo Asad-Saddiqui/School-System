@@ -413,110 +413,279 @@ Pages.backup = {
   async render(root) {
     root.innerHTML = `
       <div class="page-header">
-        <div><p>Backup, restore, or safely clear test data while keeping your initial setup.</p></div>
+        <div><p>Protect your school records with automatic backups and a complete database export.</p></div>
       </div>
-
-      <div class="guide-grid">
-        <div class="panel">
-          <div class="section-title">Database Backup</div>
-          <p class="muted" style="margin:0 0 14px">Save a full copy of the SQLite database to any folder. Use this before major changes.</p>
-          <button class="btn btn-primary" id="btn-backup">Backup Database</button>
+      <div class="panel backup-overview">
+        <div>
+          <div class="backup-kicker">AUTOMATIC PROTECTION</div>
+          <h2>Every fresh start. A complete backup.</h2>
+          <p class="muted">A new database copy is saved whenever the application starts, including after a forced close.</p>
         </div>
+        <div class="btn-group backup-actions">
+          <button class="btn btn-secondary" id="btn-backup-refresh">Refresh status</button>
+          <button class="btn btn-primary" id="btn-backup-now">Back up now</button>
+        </div>
+      </div>
+      <div id="backup-msg" class="alert hidden backup-inline-status" role="status" aria-live="polite"></div>
+      <div id="backup-status" aria-live="polite"><div class="panel muted">Loading backup status...</div></div>
 
+      <div class="backup-layout">
         <div class="panel">
-          <div class="section-title">Restore Database</div>
-          <div class="alert alert-warning">
-            <strong>Warning:</strong> Restore replaces the <em>entire</em> current database with a backup file.
-            Your live students, vouchers, and payments will be overwritten. This cannot be undone easily —
-            a safety copy is saved automatically as <code>.pre-restore.bak</code>.
+          <div class="backup-section-head"><div><div class="backup-kicker">ON THIS COMPUTER</div><h3>Local backups</h3></div><span class="badge badge-active">Automatic</span></div>
+          <p class="muted">Full database copies are saved here on every startup. You can also create a copy at any time.</p>
+          <div class="backup-folder"><span class="backup-status-label">Backup folder</span><div class="backup-folder-path" id="backup-local-folder">Loading...</div></div>
+          <div class="btn-group backup-actions">
+            <button class="btn btn-secondary" id="btn-backup-local-folder">Choose folder</button>
+            <button class="btn btn-ghost" id="btn-backup-open-local">Open folder</button>
           </div>
-          <button class="btn btn-danger" id="btn-restore">Restore Database</button>
+        </div>
+        <div class="panel">
+          <div class="backup-section-head"><div><div class="backup-kicker">CLOUD BACKUP</div><h3>Google Drive</h3></div><span id="backup-drive-badge" class="badge badge-inactive">Not connected</span></div>
+          <p class="muted">Connect your Google account to upload a full database copy to Drive automatically with each backup.</p>
+          <div class="backup-folder"><span class="backup-status-label">Google account</span><div class="backup-folder-path" id="backup-google-account">Loading...</div></div>
+          <p class="field-hint" id="backup-google-help">Loading connection status...</p>
+          <div class="btn-group backup-actions">
+            <button class="btn btn-primary hidden" id="btn-google-connect">Connect Google account</button>
+            <button class="btn btn-secondary" id="btn-google-configure">Import Google setup file</button>
+            <button class="btn btn-ghost hidden" id="btn-google-disconnect">Disconnect account</button>
+          </div>
+          <details id="backup-google-setup">
+            <summary class="backup-danger-toggle">First-time Google setup</summary>
+            <ol class="alert-list">
+              <li>In your Google Cloud project, enable the Google Drive API.</li>
+              <li>Configure Google Auth Platform and create a Desktop app OAuth client.</li>
+              <li>If the app is in testing, add your Google email as a test user.</li>
+              <li>Download the client JSON file, import it here, then connect your Google account.</li>
+            </ol>
+            <button class="btn btn-ghost btn-sm" id="btn-google-help">Open Google setup guide</button>
+          </details>
         </div>
       </div>
+      <div class="backup-layout">
+        <div class="panel">
+          <div class="backup-kicker">PORTABLE COPY</div>
+          <h3>Export database</h3>
+          <p class="muted">Download the complete database as a .db file: students, fees, payments, expenses, users, and settings.</p>
+          <button class="btn btn-primary" id="btn-backup">Export database</button>
+        </div>
+        <div class="panel">
+          <div class="backup-kicker">REPLACE CURRENT RECORDS</div>
+          <h3>Import database</h3>
+          <p class="muted">Select a school database backup to replace all current records, accounts, and settings. A safety copy is saved first.</p>
+          <div class="alert alert-warning">After import, sign in with an account from the imported database. You will confirm replacement after choosing a file.</div>
+          <button class="btn btn-danger" id="btn-restore">Choose database to import</button>
+        </div>
+      </div>
+      <div class="panel" id="backup-details"></div>
 
-      <div class="panel danger-panel" style="margin-top:16px">
-        <div class="section-title">Remove All Data (Keep Initial Setup)</div>
+      <details class="panel danger-panel">
+        <summary class="backup-danger-toggle">Danger zone: remove test data</summary>
+        <p class="muted">Only use this to start fresh after testing. Importing a database does not require this step.</p>
         <div class="alert alert-danger">
-          <strong>Danger — Permanent delete</strong>
-          <ul class="alert-list">
-            <li>Deletes students, guardians, enrollments, classes, and sessions</li>
-            <li>Deletes fee structures, discounts, vouchers, payments, expenses, and ledger</li>
-            <li>Deletes audit logs and uploaded bank challan images</li>
-            <li>Removes non-administrator user accounts</li>
-            <li><strong>Keeps:</strong> administrator accounts, institute settings, and initial setup</li>
-          </ul>
-          <p style="margin:10px 0 0">Use this only to wipe <strong>test / sample data</strong> before going live. Take a backup first.</p>
+          <strong>This permanently deletes operational records.</strong>
+          <p>Students, guardians, classes, sessions, fees, vouchers, payments, expenses, ledger entries, audit logs, uploaded challan images, and non-administrator accounts will be removed. Administrator accounts and institute settings remain.</p>
         </div>
-
-        <div class="form-row cols-2" style="margin-top:14px">
-          <div class="form-group">
-            <label>Type <code>DELETE DATA</code> to confirm <span class="req">*</span></label>
-            <input id="clr-phrase" type="text" autocomplete="off" spellcheck="false" placeholder="DELETE DATA" />
-            <span class="field-hint">Must match exactly: DELETE DATA</span>
-          </div>
-          <div class="form-group">
-            <label>Master key <span class="req">*</span></label>
-            <input id="clr-hint" type="text" autocomplete="off" spellcheck="false" placeholder="ats2723" />
-            <span class="field-hint">Default master key: <strong>ats2723</strong></span>
-          </div>
+        <div class="form-row cols-2">
+          <div class="form-group"><label for="clr-phrase">Type DELETE DATA to confirm <span class="req">*</span></label>
+            <input id="clr-phrase" type="text" autocomplete="off" spellcheck="false" placeholder="DELETE DATA" /></div>
+          <div class="form-group"><label for="clr-hint">Master key <span class="req">*</span></label>
+            <input id="clr-hint" type="password" autocomplete="off" spellcheck="false" /></div>
         </div>
-        <button class="btn btn-danger" id="btn-clear">Remove All Data</button>
-        <div id="clr-msg" class="form-error hidden" style="margin-top:12px"></div>
-      </div>
+        <button class="btn btn-danger" id="btn-clear">Remove all test data</button>
+        <div id="clr-msg" class="form-error hidden" role="alert"></div>
+      </details>
     `;
 
-    document.getElementById('btn-backup').onclick = async () => {
-      try {
-        const res = await Utils.api(window.api.backup.create);
-        if (res.cancelled) return;
-        Utils.toast(`Backup saved: ${res.path}`);
-      } catch (e) { Utils.toast(e.message, 'error'); }
+    const query = (selector) => root.querySelector(selector);
+    const dateTime = (value) => {
+      if (!value) return 'No backup yet';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+    };
+    const fileSize = (size) => Number.isFinite(size)
+      ? `${(size / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 2 })} MB` : '';
+    const message = (text, type = 'success') => {
+      const el = query('#backup-msg');
+      el.className = `alert alert-${type} backup-inline-status`;
+      el.textContent = text;
+    };
+    let busy = false;
+    let googleConfigured = false;
+    let googleConnected = false;
+    let refreshTimer = null;
+    const updateAvailability = () => {
+      root.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
+      query('#btn-google-connect').disabled = busy || !googleConfigured || googleConnected;
+      query('#btn-google-disconnect').disabled = busy || !googleConnected;
+      root.setAttribute('aria-busy', String(busy));
+    };
+    const showStatus = (status) => {
+      const last = status.lastBackup;
+      const google = status.googleDrive || {};
+      googleConfigured = Boolean(google.configured);
+      googleConnected = Boolean(google.connected);
+      const lastCopy = last?.path ? dateTime(last.at) : 'No backup yet';
+      const lastDetail = last?.path
+        ? `${last.reason === 'startup' ? 'Saved at application startup' : 'Complete database copy'}${fileSize(last.size) ? ` · ${fileSize(last.size)}` : ''}`
+        : 'Use Back up now to save a copy.';
+      const cloudLabel = !googleConnected ? 'Not connected'
+        : last?.cloudError || google.lastError ? 'Needs attention'
+        : google.lastUpload ? 'Uploaded to Google Drive' : 'Ready for backup';
+      const uploadTime = google.lastUpload?.at || google.lastUpload?.uploadedAt;
+      query('#backup-status').innerHTML = `
+        <div class="backup-status-grid">
+          <div class="backup-status-card"><div class="backup-status-label">Startup backup</div><div class="backup-status-value">Enabled</div><div class="backup-status-detail">Runs on every fresh application launch</div></div>
+          <div class="backup-status-card"><div class="backup-status-label">Latest backup</div><div class="backup-status-value">${Utils.esc(lastCopy)}</div><div class="backup-status-detail">${Utils.esc(lastDetail)}</div></div>
+          <div class="backup-status-card"><div class="backup-status-label">Google Drive</div><div class="backup-status-value">${Utils.esc(cloudLabel)}</div><div class="backup-status-detail">${Utils.esc(uploadTime ? dateTime(uploadTime) : googleConnected ? 'Uploads with each complete backup' : 'Connect an account to enable cloud backups')}</div></div>
+        </div>
+        ${status.lastError ? `<div class="alert alert-warning">${Utils.esc(status.lastError)}</div>` : ''}
+        ${last?.cloudError || google.lastError ? `<div class="alert alert-warning">Google Drive: ${Utils.esc(last?.cloudError || google.lastError)} Local backups remain available.</div>` : ''}
+        ${status.configWarning ? `<div class="alert alert-warning">${Utils.esc(status.configWarning)}</div>` : ''}`;
+      query('#backup-local-folder').textContent = status.localFolder || 'No local folder available';
+      query('#backup-google-account').textContent = googleConnected ? google.email || 'Google account connected' : 'No Google account connected';
+      query('#backup-google-help').textContent = !googleConfigured
+        ? 'First-time setup: import a Google Cloud Desktop OAuth client JSON file, then connect your account.'
+        : googleConnected
+          ? 'Each backup is uploaded to your connected Drive. A cloud failure does not interrupt local backups.'
+          : 'Google setup is ready. Connect your account in the browser to enable automatic uploads.';
+      const driveBadge = query('#backup-drive-badge');
+      driveBadge.textContent = googleConnected ? 'Connected' : googleConfigured ? 'Ready to connect' : 'Setup required';
+      driveBadge.className = `badge ${googleConnected ? 'badge-active' : 'badge-inactive'}`;
+      query('#btn-google-connect').classList.toggle('hidden', !googleConfigured || googleConnected);
+      query('#btn-google-disconnect').classList.toggle('hidden', !googleConnected);
+      query('#btn-google-configure').classList.toggle('hidden', googleConnected);
+      query('#btn-google-configure').textContent = googleConfigured ? 'Change Google setup file' : 'Import Google setup file';
+      query('#backup-details').innerHTML = `
+        <div class="section-title">Backup details</div>
+        <dl class="backup-meta">
+          <div><dt>Current database</dt><dd>${Utils.esc(status.databasePath || 'Unavailable')}</dd></div>
+          <div><dt>Latest backup file</dt><dd>${Utils.esc(last?.path || 'No backup created yet')}</dd></div>
+          ${uploadTime ? `<div><dt>Last Google Drive upload</dt><dd>${Utils.esc(dateTime(uploadTime))}</dd></div>` : ''}
+          ${status.internalFolder ? `<div><dt>Additional safety copies</dt><dd>${Utils.esc(status.internalFolder)}</dd></div>` : ''}
+        </dl>
+        <p class="field-hint">Database backups contain all database records. Uploaded challan image files are stored separately; keep a copy of those files when moving to another computer.</p>`;
+      updateAvailability();
+      window.dispatchEvent(new Event('backup-updated'));
+      clearTimeout(refreshTimer);
+      if (status.busy) {
+        refreshTimer = setTimeout(async () => {
+          if (!query('#backup-status')) return;
+          if (busy) {
+            refreshTimer = setTimeout(() => {
+              if (query('#backup-status')) refresh().catch(() => {});
+            }, 3000);
+            return;
+          }
+          try { await refresh(); }
+          catch (_) { /* The refresh button is available if an ongoing backup cannot be checked. */ }
+        }, 3000);
+      }
+    };
+    const refresh = async () => showStatus(await Utils.api(window.api.backup.status));
+    const action = async (button, label, fn) => {
+      if (busy) return;
+      busy = true;
+      const original = button.textContent;
+      button.textContent = label;
+      updateAvailability();
+      try { await fn(); }
+      catch (e) { message(e.message, 'danger'); }
+      finally {
+        busy = false;
+        if (button.textContent === label) button.textContent = original;
+        updateAvailability();
+      }
+    };
+    const applyResult = async (result) => {
+      if (result.status) showStatus(result.status);
+      else await refresh();
     };
 
-    document.getElementById('btn-restore').onclick = async () => {
-      const ok = await Utils.confirmDialog(
-        'Restore will replace ALL current data with the selected backup. Continue?'
-      );
-      if (!ok) return;
-      try {
-        const res = await Utils.api(window.api.backup.restore);
-        if (res.cancelled) return;
-        Utils.toast('Database restored. Reloading…');
-        setTimeout(() => location.reload(), 800);
-      } catch (e) { Utils.toast(e.message, 'error'); }
-    };
+    query('#btn-backup-refresh').onclick = (event) => action(event.currentTarget, 'Refreshing...', refresh);
+    query('#btn-backup-now').onclick = (event) => action(event.currentTarget, 'Backing up...', async () => {
+      const result = await Utils.api(window.api.backup.run);
+      await applyResult(result);
+      if (result.success === false || result.localError || result.cloudError) {
+        message(result.localError || result.cloudError || result.status?.lastError || 'A backup destination needs attention. Check backup status.', 'warning');
+      } else {
+        message(result.cloudUpload?.success
+          ? 'Complete database backed up locally and uploaded to Google Drive.'
+          : 'Complete database backup saved locally.');
+      }
+    });
+    query('#btn-backup-local-folder').onclick = (event) => action(event.currentTarget, 'Choosing...', async () => {
+      const result = await Utils.api(window.api.backup.chooseFolder, 'local');
+      if (result.cancelled) return;
+      await applyResult(result);
+      message('Local backup folder updated. Future backups will be saved there.');
+    });
+    query('#btn-backup-open-local').onclick = (event) => action(event.currentTarget, 'Opening...', () => Utils.api(window.api.backup.openFolder, 'local'));
+    query('#btn-google-help').onclick = (event) => action(event.currentTarget, 'Opening guide...', () => Utils.api(window.api.backup.googleHelp));
+    query('#btn-google-configure').onclick = (event) => action(event.currentTarget, 'Choosing setup file...', async () => {
+      const result = await Utils.api(window.api.backup.googleConfigure);
+      if (result.cancelled) return;
+      await applyResult(result);
+      message('Google setup imported. Connect your Google account to enable cloud backups.');
+    });
+    query('#btn-google-connect').onclick = (event) => action(event.currentTarget, 'Waiting for Google sign-in...', async () => {
+      message('Complete Google sign-in in your browser. This may take a few minutes.', 'info');
+      const result = await Utils.api(window.api.backup.googleConnect);
+      if (result.cancelled) { message('Google sign-in cancelled. Local backups continue.', 'info'); return; }
+      await applyResult(result);
+      message('Google account connected. Back up now to upload a copy to Drive.');
+    });
+    query('#btn-google-disconnect').onclick = (event) => action(event.currentTarget, 'Disconnecting...', async () => {
+      const result = await Utils.api(window.api.backup.googleDisconnect);
+      await applyResult(result);
+      message('Google account disconnected. Existing cloud copies are kept. Local automatic backups continue.');
+    });
+    query('#btn-backup').onclick = (event) => action(event.currentTarget, 'Exporting...', async () => {
+      const res = await Utils.api(window.api.backup.create);
+      if (res.cancelled) return;
+      message(`Complete database exported to ${res.path}`);
+      try { await refresh(); }
+      catch (_) { /* The exported file remains saved if status refresh fails. */ }
+    });
+    query('#btn-restore').onclick = (event) => action(event.currentTarget, 'Choosing database...', async () => {
+      const res = await Utils.api(window.api.backup.restore);
+      if (res.cancelled) return;
+      message('Database imported successfully. Returning to sign in...');
+      root.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+      location.reload();
+    });
 
-    document.getElementById('btn-clear').onclick = async () => {
-      const err = document.getElementById('clr-msg');
+    query('#btn-clear').onclick = async (event) => {
+      if (busy) return;
+      const button = event.currentTarget;
+      const err = query('#clr-msg');
       err.classList.add('hidden');
-      const phrase = document.getElementById('clr-phrase').value;
-      const masterKey = document.getElementById('clr-hint').value;
-
+      const phrase = query('#clr-phrase').value;
+      const masterKey = query('#clr-hint').value;
       if (!phrase.trim() || !masterKey.trim()) {
-        err.textContent = 'Dono fields zaroori hain: DELETE DATA aur master key ats2723';
+        err.textContent = 'Enter the confirmation text and master key to continue.';
         err.classList.remove('hidden');
         return;
       }
-
       const ok = await Utils.confirmDialog(
         'This will permanently delete students, guardians, fees, payments, expenses, and other operational records, plus non-administrator accounts. Administrator accounts and institute settings will remain. Continue?'
       );
       if (!ok) return;
-
-      try {
-        const res = await Utils.api(window.api.backup.clearData, {
-          confirmPhrase: phrase,
-          masterKey
-        });
-        Utils.toast(res.message || 'Data cleared');
-        document.getElementById('clr-phrase').value = '';
-        document.getElementById('clr-hint').value = '';
-        setTimeout(() => location.reload(), 900);
-      } catch (e) {
-        err.textContent = e.message;
-        err.classList.remove('hidden');
-        Utils.toast(e.message, 'error');
-      }
+      await action(button, 'Removing data...', async () => {
+        try {
+          const res = await Utils.api(window.api.backup.clearData, { confirmPhrase: phrase, masterKey });
+          Utils.toast(res.message || 'Test data removed');
+          location.reload();
+        } catch (e) {
+          err.textContent = e.message;
+          err.classList.remove('hidden');
+          throw e;
+        }
+      });
     };
+    try { await refresh(); }
+    catch (e) {
+      query('#backup-status').innerHTML = '<div class="alert alert-warning">Backup status is unavailable. Refresh status to try again.</div>';
+      message(e.message, 'danger');
+    }
   }
 };

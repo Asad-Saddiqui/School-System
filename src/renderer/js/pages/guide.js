@@ -134,7 +134,9 @@ Pages.guide = {
               <li><strong>Users:</strong> create Accountant / Staff accounts and set roles.</li>
               <li><strong>Settings:</strong> institute profile, bank details for challan, late fee, prefixes, password &amp; recovery.</li>
               <li><strong>Audit Logs:</strong> who did what and when.</li>
-              <li><strong>Backup &amp; Restore:</strong> save/restore full database; clear test data (see next).</li>
+              <li><strong>Backup &amp; Restore:</strong> a full database copy is saved on each fresh app launch. Use Back up now or Export database for another copy, or choose a local backup folder.</li>
+              <li><strong>Google Drive:</strong> import your Google Desktop OAuth setup file once, connect your account in the browser, then backups upload to Drive automatically. Local backups continue if Google is offline.</li>
+              <li><strong>Import database:</strong> select a valid backup and confirm replacement. A safety copy is saved first. All records and login accounts are replaced; sign in using an account from the imported backup.</li>
             </ul>
             <p>Challan bank name, account title, and phones come from Settings — update there to change printed challans.</p>
           </section>
@@ -147,7 +149,7 @@ Pages.guide = {
             </div>
             <ol class="guide-steps">
               <li>Go to <strong>Administration → Backup &amp; Restore</strong>.</li>
-              <li>Click <strong>Backup Database</strong> and save the file.</li>
+              <li>Click <strong>Export database</strong> and save the file.</li>
               <li>In “Remove All Data”, type <code>DELETE DATA</code>.</li>
               <li>Enter the <strong>master recovery key</strong> (security hint).</li>
               <li>Confirm the warning → data is wiped → app reloads clean for live entry.</li>

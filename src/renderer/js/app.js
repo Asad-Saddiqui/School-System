@@ -76,6 +76,23 @@ const App = (() => {
   let currentNavId = 'dashboard';
   let currentTabId = null;
   let schoolProfile = null;
+  let navigationQueue = Promise.resolve();
+  let navigationVersion = 0;
+  let backupStatusTimer = null;
+
+  async function refreshBackupStatus() {
+    const badge = document.getElementById('backup-indicator');
+    if (!badge) return;
+    badge.classList.toggle('hidden', currentUser?.role !== 'Administrator');
+    if (currentUser?.role !== 'Administrator') return;
+    try {
+      const status = await Utils.api(window.api.backup.status);
+      const needsAttention = Boolean(status.lastError || status.lastBackup?.localError || status.lastBackup?.cloudError);
+      badge.dataset.state = status.lastBackup && !needsAttention ? 'ok' : 'warning';
+      badge.textContent = needsAttention ? 'Backup needs attention' : status.lastBackup ? 'Local backup saved' : 'Backup status';
+      badge.title = needsAttention ? 'Open Backup & Restore to check backup status' : 'Open Backup & Restore';
+    } catch (_) { badge.textContent = 'Check backups'; badge.dataset.state = 'warning'; }
+  }
 
   function normalizeSchoolProfile(data) {
     const settings = data || {};
@@ -170,7 +187,15 @@ const App = (() => {
     Components.enhanceAll(mount);
   }
 
-  async function navigate(navId, tabId) {
+  function navigate(navId, tabId) {
+    const version = ++navigationVersion;
+    navigationQueue = navigationQueue.catch(() => {}).then(() => {
+      if (version === navigationVersion) return navigateNow(navId, tabId);
+    });
+    return navigationQueue;
+  }
+
+  async function navigateNow(navId, tabId) {
     const item = findNav(navId);
     if (!item || !canSeeRoles(item.roles)) {
       Utils.toast(`Page not found: ${navId}`, 'error');
@@ -191,6 +216,8 @@ const App = (() => {
     buildNav();
 
     const content = document.getElementById('content');
+    Components.closeOpenOverlay?.();
+    content.setAttribute('aria-busy', 'true');
     content.innerHTML = '<div class="loading-state">Loading…</div>';
 
     try {
@@ -201,11 +228,11 @@ const App = (() => {
             <div class="ui-tabs section-tabs" id="section-tabs">
               <div class="ui-tab-nav" role="tablist">
                 ${tabs.map((t, i) =>
-                  `<button type="button" class="ui-tab ${i === activeIdx ? 'active' : ''}" data-tab-id="${t.id}" role="tab">${Utils.esc(t.label)}</button>`
+                  `<button type="button" class="ui-tab ${i === activeIdx ? 'active' : ''}" data-tab-id="${t.id}" role="tab" aria-selected="${i === activeIdx}" aria-controls="section-tab-mount">${Utils.esc(t.label)}</button>`
                 ).join('')}
               </div>
               <div class="ui-tab-body">
-                <div class="ui-tab-pane active" id="section-tab-mount"></div>
+                <div class="ui-tab-pane active" id="section-tab-mount" role="tabpanel"></div>
               </div>
             </div>
           </div>
@@ -221,7 +248,7 @@ const App = (() => {
           await renderPageInto(tab.page, mount);
         };
         content.querySelectorAll('.ui-tab').forEach((btn) => {
-          btn.onclick = () => switchTab(btn.dataset.tabId);
+          btn.onclick = () => navigate(navId, btn.dataset.tabId);
         });
         await switchTab(currentTabId);
       } else {
@@ -230,6 +257,8 @@ const App = (() => {
       }
     } catch (e) {
       content.innerHTML = `<div class="error-state">${Utils.esc(e.message)}</div>`;
+    } finally {
+      content.setAttribute('aria-busy', 'false');
     }
   }
 
@@ -244,6 +273,11 @@ const App = (() => {
     document.getElementById('app-shell').classList.remove('hidden');
     document.getElementById('user-badge').textContent = `${user.full_name} · ${user.role}`;
     buildNav();
+    await refreshBackupStatus();
+    clearInterval(backupStatusTimer);
+    backupStatusTimer = setInterval(() => {
+      if (!document.hidden) refreshBackupStatus();
+    }, 30000);
     await navigate('dashboard');
   }
 
@@ -259,6 +293,8 @@ const App = (() => {
 
   function showLogin() {
     currentUser = null;
+    clearInterval(backupStatusTimer);
+    document.getElementById('backup-indicator')?.classList.add('hidden');
     hideAuthScreens();
     showAuthBg();
     const el = document.getElementById('login-screen');
@@ -496,11 +532,13 @@ const App = (() => {
       try { await Utils.api(window.api.logout); } catch (_) {}
       showLogin();
     };
+    document.getElementById('backup-indicator').onclick = () => navigate('administration', 'backup');
+    window.addEventListener('backup-updated', refreshBackupStatus);
 
     runSplashThen(() => { routeAfterSplash(); });
   }
 
-  return { init, navigate };
+  return { init, navigate, canManageFees: () => ['Administrator', 'Accountant'].includes(currentUser?.role) };
 })();
 
 document.addEventListener('DOMContentLoaded', () => App.init());

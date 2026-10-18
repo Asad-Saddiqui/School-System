@@ -160,6 +160,15 @@ const api = {
 
   // Backup
   backup: {
+    status: () => ipcRenderer.invoke('backup:status'),
+    run: () => ipcRenderer.invoke('backup:run'),
+    chooseFolder: (kind) => ipcRenderer.invoke('backup:chooseFolder', kind),
+    disconnectDrive: () => ipcRenderer.invoke('backup:disconnectDrive'),
+    openFolder: (kind = 'local') => ipcRenderer.invoke('backup:openFolder', kind),
+    googleConfigure: () => ipcRenderer.invoke('backup:googleConfigure'),
+    googleConnect: () => ipcRenderer.invoke('backup:googleConnect'),
+    googleDisconnect: () => ipcRenderer.invoke('backup:googleDisconnect'),
+    googleHelp: () => ipcRenderer.invoke('backup:googleHelp'),
     create: () => ipcRenderer.invoke('backup:create'),
     restore: () => ipcRenderer.invoke('backup:restore'),
     clearData: (data) => ipcRenderer.invoke('backup:clearData', data),

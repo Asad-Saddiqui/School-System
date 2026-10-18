@@ -2,6 +2,7 @@ const initSqlJs = require('sql.js');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
+const { replaceFileSync } = require('./file-utils');
 
 let SQL = null;
 let nativeDb = null;
@@ -29,7 +30,20 @@ function persist() {
   if (!nativeDb || !dbPath) return;
   const data = nativeDb.export();
   const buffer = Buffer.from(data);
-  fs.writeFileSync(dbPath, buffer);
+  // Replace a complete file so killing the process cannot leave a truncated database.
+  const pendingPath = `${dbPath}.pending-${process.pid}`;
+  let descriptor;
+  try {
+    descriptor = fs.openSync(pendingPath, 'w', 0o600);
+    fs.writeFileSync(descriptor, buffer);
+    fs.fsyncSync(descriptor);
+    fs.closeSync(descriptor);
+    descriptor = undefined;
+    replaceFileSync(pendingPath, dbPath);
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    if (fs.existsSync(pendingPath)) fs.unlinkSync(pendingPath);
+  }
 }
 
 class Statement {
@@ -126,13 +140,16 @@ class DatabaseWrapper {
     };
   }
 
-  close() {
-    persist();
-    this._db.close();
+  close({ save = true } = {}) {
+    try {
+      if (save) persist();
+    } finally {
+      this._db.close();
+    }
   }
 }
 
-async function initDatabase(filePath) {
+async function initDatabase(filePath, { seedDemo = true } = {}) {
   dbPath = filePath;
 
   // Packaged Electron: resolve sql.js dist (wasm must load from asar.unpacked when present)
@@ -157,7 +174,16 @@ async function initDatabase(filePath) {
   seedDefaults();
   // Demo data only after initial setup is complete (or existing install)
   const setupDone = wrapper.prepare(`SELECT value FROM settings WHERE key = 'setup_completed'`).get();
-  if (setupDone && setupDone.value === '1') {
+  if (!seedDemo) {
+    // Imported data, including an intentionally empty school, must stay as imported
+    // on future launches rather than receiving sample students or sample arrears.
+    for (const key of ['demo_data_seeded', 'arrears_sample_seeded']) {
+      wrapper.prepare(`
+        INSERT INTO settings (key, value) VALUES (?, '1')
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run(key);
+    }
+  } else if (setupDone && setupDone.value === '1') {
     seedDemoData();
     seedArrearsSample();
   }
@@ -692,17 +718,24 @@ function seedArrearsSample(force = false) {
   tx();
 }
 
-function closeDatabase() {
+function closeDatabase(options) {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   if (wrapper) {
-    wrapper.close();
-    wrapper = null;
-    nativeDb = null;
+    try {
+      wrapper.close(options);
+    } finally {
+      wrapper = null;
+      nativeDb = null;
+    }
   }
 }
 
-async function reopenDatabase(filePath) {
+async function reopenDatabase(filePath, options) {
   closeDatabase();
-  return initDatabase(filePath || dbPath);
+  return initDatabase(filePath || dbPath, options);
 }
 
 module.exports = {

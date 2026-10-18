@@ -206,14 +206,20 @@
           </div>
         </div>
         <nav class="sidebar-nav custom-scroll" id="sidebar-nav"></nav>
+        <div class="sidebar-footer">
+          <span class="workspace-label">SCHOOL WORKSPACE</span>
+          <span class="workspace-status">Offline ready <span aria-hidden="true">&middot;</span> Data saved locally</span>
+        </div>
       </aside>
 
       <div class="main-area">
         <header class="topbar">
           <div class="topbar-left">
+            <span class="topbar-eyebrow">School management</span>
             <h2 id="page-title">Dashboard</h2>
           </div>
           <div class="topbar-right">
+            <button class="backup-indicator hidden" id="backup-indicator" data-state="warning" title="Open Backup & Restore">Backup status</button>
             <span id="user-badge" class="user-badge"></span>
             <button class="btn btn-ghost btn-sm" id="btn-logout">Logout</button>
           </div>

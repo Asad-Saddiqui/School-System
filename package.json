@@ -4,6 +4,7 @@
   "description": "School System — Student, Fee, and Expense Management",
   "main": "src/main/main.js",
   "scripts": {
+    "test": "node --test scripts/*.test.js",
     "start": "electron .",
     "icons": "node scripts/prepare-icons.js ico",
     "predist": "node scripts/prepare-icons.js ico",

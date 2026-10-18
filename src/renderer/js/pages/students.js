@@ -64,7 +64,7 @@ Pages.students = {
         ],
         lastRows,
         (r) => `<button class="btn btn-ghost btn-sm" data-edit="${r.id}">Edit</button>
-          <button class="btn btn-secondary btn-sm" data-pending="${r.id}">Add Previous / Pending Fee</button>`
+          ${App.canManageFees() ? `<button class="btn btn-secondary btn-sm" data-pending="${r.id}">Add Previous / Pending Fee</button>` : ''}`
       );
       root.querySelectorAll('[data-edit]').forEach((b) => {
         b.onclick = async () => {
