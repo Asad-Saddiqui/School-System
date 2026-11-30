@@ -269,6 +269,7 @@ const App = (() => {
     document.getElementById('splash-screen')?.classList.add('hidden');
     document.getElementById('setup-screen')?.classList.add('hidden');
     document.getElementById('forgot-screen')?.classList.add('hidden');
+    document.getElementById('forgot-user-screen')?.classList.add('hidden');
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app-shell').classList.remove('hidden');
     document.getElementById('user-badge').textContent = `${user.full_name} · ${user.role}`;
@@ -286,7 +287,7 @@ const App = (() => {
   }
 
   function hideAuthScreens() {
-    ['setup-screen', 'login-screen', 'forgot-screen', 'app-shell'].forEach((id) => {
+    ['setup-screen', 'login-screen', 'forgot-screen', 'forgot-user-screen', 'app-shell'].forEach((id) => {
       document.getElementById(id)?.classList.add('hidden');
     });
   }
@@ -366,6 +367,26 @@ const App = (() => {
     document.getElementById('fg-pass2').value = '';
   }
 
+  function showForgotUser() {
+    hideAuthScreens();
+    showAuthBg();
+    const el = document.getElementById('forgot-user-screen');
+    el.classList.remove('hidden');
+    el.classList.remove('auth-enter');
+    void el.offsetWidth;
+    el.classList.add('auth-enter');
+    document.getElementById('fu-step-name').classList.remove('hidden');
+    document.getElementById('fu-step-verify').classList.add('hidden');
+    document.getElementById('fu-step-result').classList.add('hidden');
+    document.getElementById('fu-submit').textContent = 'Continue';
+    document.getElementById('forgot-user-form').dataset.step = 'name';
+    document.getElementById('forgot-user-error').classList.add('hidden');
+    document.getElementById('fu-brand-sub').textContent = 'Enter your full name to find your account';
+    document.getElementById('fu-hint')?.classList.add('hidden');
+    document.getElementById('fu-fullname').value = '';
+    document.getElementById('fu-answer').value = '';
+  }
+
   function runSplashThen(next) {
     const splash = document.getElementById('splash-screen');
     if (!splash) return next();
@@ -442,6 +463,9 @@ const App = (() => {
 
     document.getElementById('btn-forgot').onclick = () => showForgot();
     document.getElementById('btn-back-login').onclick = () => showLogin();
+    document.getElementById('btn-forgot-user').onclick = () => showForgotUser();
+    document.getElementById('btn-back-login-2').onclick = () => showLogin();
+    document.getElementById('btn-goto-forgot').onclick = () => showForgot();
 
     document.getElementById('forgot-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -481,6 +505,63 @@ const App = (() => {
           Utils.toast('Password reset successfully — please sign in');
           showLogin();
           document.getElementById('login-username').value = form.dataset.username || '';
+        }
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.classList.remove('hidden');
+      }
+    };
+
+    document.getElementById('forgot-user-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('forgot-user-error');
+      err.classList.add('hidden');
+      const form = document.getElementById('forgot-user-form');
+      const step = form.dataset.step || 'name';
+      try {
+        if (step === 'name') {
+          const fullName = document.getElementById('fu-fullname').value.trim();
+          const data = await Utils.api(window.api.recoveryQuestionByName, fullName);
+          document.getElementById('fu-question').textContent = data.question;
+          document.getElementById('fu-answer-label').textContent =
+            data.useMasterKey ? 'Master Recovery Key' : 'Your Answer';
+          document.getElementById('fu-brand-sub').textContent = data.useMasterKey
+            ? 'Use master recovery key to verify'
+            : 'Answer your recovery question to verify';
+          const hint = document.getElementById('fu-hint');
+          if (data.hint) {
+            hint.textContent = data.hint;
+            hint.classList.remove('hidden');
+          } else {
+            hint.classList.add('hidden');
+          }
+          document.getElementById('fu-step-name').classList.add('hidden');
+          document.getElementById('fu-step-verify').classList.remove('hidden');
+          document.getElementById('fu-submit').textContent = 'Recover Username';
+          form.dataset.step = 'verify';
+          form.dataset.fullName = data.fullName;
+        } else if (step === 'verify') {
+          const result = await Utils.api(window.api.lookupUsername, {
+            fullName: form.dataset.fullName,
+            answer: document.getElementById('fu-answer').value
+          });
+          document.getElementById('fu-step-verify').classList.add('hidden');
+          document.getElementById('fu-step-result').classList.remove('hidden');
+          document.getElementById('fu-brand-sub').textContent = 'Your username has been found!';
+          const box = document.getElementById('fu-result-box');
+          const usernames = result.usernames || [];
+          box.innerHTML = `
+            <div class="result-icon">✓</div>
+            <p class="result-label">${usernames.length > 1 ? 'Your usernames are:' : 'Your username is:'}</p>
+            ${usernames.map(u => `<div class="result-username">${Utils.esc(u)}</div>`).join('')}
+            <p class="result-hint">Use this username to sign in or reset your password.</p>
+          `;
+          document.getElementById('fu-submit').textContent = 'Sign In Now';
+          form.dataset.step = 'done';
+          form.dataset.recoveredUsername = usernames[0] || '';
+        } else if (step === 'done') {
+          showLogin();
+          document.getElementById('login-username').value = form.dataset.recoveredUsername || '';
         }
       } catch (ex) {
         err.textContent = ex.message;

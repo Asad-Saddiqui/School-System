@@ -11,6 +11,8 @@ const api = {
   recoveryQuestion: (username) => ipcRenderer.invoke('auth:recoveryQuestion', username),
   resetPassword: (data) => ipcRenderer.invoke('auth:resetPassword', data),
   updateRecovery: (data) => ipcRenderer.invoke('auth:updateRecovery', data),
+  recoveryQuestionByName: (fullName) => ipcRenderer.invoke('auth:recoveryQuestionByName', fullName),
+  lookupUsername: (data) => ipcRenderer.invoke('auth:lookupUsername', data),
 
   setup: {
     status: () => ipcRenderer.invoke('setup:status'),

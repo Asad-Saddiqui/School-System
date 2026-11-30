@@ -61,6 +61,8 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('auth:recoveryQuestion', wrap((_, username) => setup.getRecoveryQuestion(username)));
   ipcMain.handle('auth:resetPassword', wrap((_, data) => setup.resetPasswordWithRecovery(data)));
   ipcMain.handle('auth:updateRecovery', wrap((_, data) => setup.updateRecovery(data)));
+  ipcMain.handle('auth:recoveryQuestionByName', wrap((_, fullName) => setup.getRecoveryQuestionByName(fullName)));
+  ipcMain.handle('auth:lookupUsername', wrap((_, data) => setup.lookupUsername(data)));
 
   // First-time setup
   ipcMain.handle('setup:status', wrap(() => setup.status()));

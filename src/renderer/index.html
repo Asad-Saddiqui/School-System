@@ -154,6 +154,8 @@
         </form>
         <p class="login-hint">
           <button type="button" class="link-btn" id="btn-forgot">Forgot password?</button>
+          <span class="login-hint-sep">·</span>
+          <button type="button" class="link-btn" id="btn-forgot-user">Forgot username?</button>
         </p>
       </div>
     </div>
@@ -191,6 +193,43 @@
           <button type="submit" class="btn btn-primary btn-block" id="fg-submit">Continue</button>
           <p class="login-hint">
             <button type="button" class="link-btn" id="btn-back-login">Back to Sign In</button>
+          </p>
+        </form>
+      </div>
+    </div>
+
+    <!-- Forgot username -->
+    <div id="forgot-user-screen" class="login-screen auth-enter hidden">
+      <div class="login-card">
+        <div class="login-brand">
+          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
+          <h1>Recover Username</h1>
+          <p id="fu-brand-sub">Enter your full name to find your account</p>
+        </div>
+        <form id="forgot-user-form" autocomplete="off">
+          <div id="fu-step-name">
+            <div class="form-group">
+              <label for="fu-fullname">Full Name</label>
+              <input id="fu-fullname" type="text" required placeholder="Enter your full name" />
+            </div>
+          </div>
+          <div id="fu-step-verify" class="hidden">
+            <div class="recovery-q" id="fu-question"></div>
+            <p class="muted hidden" id="fu-hint" style="margin:0 0 10px"></p>
+            <div class="form-group">
+              <label for="fu-answer" id="fu-answer-label">Your Answer</label>
+              <input id="fu-answer" type="password" autocomplete="off" />
+            </div>
+          </div>
+          <div id="fu-step-result" class="hidden">
+            <div class="username-result-box" id="fu-result-box"></div>
+          </div>
+          <div id="forgot-user-error" class="form-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="fu-submit">Continue</button>
+          <p class="login-hint">
+            <button type="button" class="link-btn" id="btn-back-login-2">Back to Sign In</button>
+            <span class="login-hint-sep">·</span>
+            <button type="button" class="link-btn" id="btn-goto-forgot">Forgot Password?</button>
           </p>
         </form>
       </div>

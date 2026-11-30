@@ -220,6 +220,83 @@ function resetPasswordWithRecovery({ username, answer, newPassword, confirmPassw
   return { success: true };
 }
 
+/**
+ * Lookup username by full name + recovery answer (or master key).
+ * Returns the username if the answer matches.
+ */
+function lookupUsername({ fullName, answer }) {
+  if (!fullName?.trim()) throw new Error('Full name is required');
+  if (!answer?.trim()) throw new Error('Recovery answer or master key is required');
+
+  const db = getDb();
+  // Find active users whose full_name matches (case-insensitive)
+  const users = db.prepare(`
+    SELECT id, username, full_name, recovery_question, recovery_answer_hash
+    FROM users WHERE LOWER(full_name) = LOWER(?) AND status = 'Active'
+  `).all(fullName.trim());
+
+  if (!users.length) {
+    throw new Error('No active account found with this name');
+  }
+
+  // Try master key first — works for any matched user
+  if (matchesMasterKey(answer)) {
+    return {
+      success: true,
+      usernames: users.map(u => u.username)
+    };
+  }
+
+  // Try recovery answer against each matched user
+  const matched = users.filter(u =>
+    u.recovery_answer_hash && bcrypt.compareSync(normalizeAnswer(answer), u.recovery_answer_hash)
+  );
+
+  if (!matched.length) {
+    throw new Error('Recovery answer does not match. Try the master recovery key instead.');
+  }
+
+  return {
+    success: true,
+    usernames: matched.map(u => u.username)
+  };
+}
+
+/**
+ * Get recovery question for a user matched by full name (for forgot-username flow).
+ */
+function getRecoveryQuestionByName(fullName) {
+  if (!fullName?.trim()) throw new Error('Full name is required');
+
+  const db = getDb();
+  const users = db.prepare(`
+    SELECT id, username, full_name, recovery_question, recovery_answer_hash
+    FROM users WHERE LOWER(full_name) = LOWER(?) AND status = 'Active'
+  `).all(fullName.trim());
+
+  if (!users.length) {
+    throw new Error('No active account found with this name');
+  }
+
+  // Pick first user that has a recovery question set
+  const withRecovery = users.find(u => u.recovery_question && u.recovery_answer_hash);
+  if (withRecovery) {
+    return {
+      fullName: withRecovery.full_name,
+      question: withRecovery.recovery_question,
+      useMasterKey: false
+    };
+  }
+
+  // No user has recovery question — fall back to master key
+  return {
+    fullName: users[0].full_name,
+    question: 'Enter master recovery key',
+    useMasterKey: true,
+    hint: 'No recovery question is set for this account.'
+  };
+}
+
 /** Allow logged-in admin to set/update their own recovery Q&A */
 function updateRecovery({ question, answer }) {
   const { requireAuth } = require('./helpers');
@@ -244,6 +321,8 @@ module.exports = {
   needsSetup,
   completeSetup,
   getRecoveryQuestion,
+  getRecoveryQuestionByName,
+  lookupUsername,
   resetPasswordWithRecovery,
   updateRecovery
 };
