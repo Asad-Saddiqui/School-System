@@ -1,5 +1,5 @@
 const { getDb } = require('../database/db');
-const { requireAuth, audit } = require('./helpers');
+const { requireAuth, requireRole, audit } = require('./helpers');
 const {
   roundMoney, computeDiscount, computeNetFee, sumComponents, monthlyFeeFromComponents
 } = require('./calculations');
@@ -7,15 +7,32 @@ const {
 function listStructures(filters = {}) {
   requireAuth();
   let sql = `
-    SELECT fs.*, s.session_name, c.class_name,
-      (SELECT COALESCE(SUM(fc.amount),0) FROM fee_components fc
-        WHERE fc.fee_structure_id = fs.id AND fc.status = 'Active') AS total_amount
+    SELECT fs.*, s.session_name, c.class_name, c.class_code,
+      (SELECT COALESCE(SUM(fc.amount), 0) FROM fee_components fc
+        WHERE fc.fee_structure_id = fs.id AND fc.status = 'Active') AS total_amount,
+      (SELECT COALESCE(SUM(fc.amount), 0) FROM fee_components fc
+        WHERE fc.fee_structure_id = fs.id AND fc.status = 'Active' AND fc.frequency = 'Monthly') AS monthly_amount,
+      (SELECT COUNT(*) FROM fee_components fc
+        WHERE fc.fee_structure_id = fs.id AND fc.status = 'Active') AS component_count,
+      (SELECT COUNT(*) FROM fee_assignments fa
+        WHERE fa.fee_structure_id = fs.id) AS assignment_count
     FROM fee_structures fs
     JOIN academic_sessions s ON s.id = fs.session_id
     JOIN classes c ON c.id = fs.class_id
     WHERE 1=1
   `;
   const params = [];
+  if (filters.q) {
+    const q = `%${String(filters.q).trim()}%`;
+    sql += ` AND (
+      fs.name LIKE ? OR c.class_name LIKE ? OR c.class_code LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM fee_components fc2
+        WHERE fc2.fee_structure_id = fs.id AND fc2.component_name LIKE ?
+      )
+    )`;
+    params.push(q, q, q, q);
+  }
   if (filters.session_id) { sql += ' AND fs.session_id = ?'; params.push(filters.session_id); }
   if (filters.class_id) { sql += ' AND fs.class_id = ?'; params.push(filters.class_id); }
   if (filters.status) { sql += ' AND fs.status = ?'; params.push(filters.status); }
@@ -82,13 +99,16 @@ function createStructure(data) {
 
 function updateStructure(data) {
   requireAuth();
+  if (!data?.name?.trim() || !data?.effective_date) {
+    throw new Error('Structure name and effective date are required');
+  }
   const db = getDb();
   const old = db.prepare('SELECT * FROM fee_structures WHERE id = ?').get(data.id);
   if (!old) throw new Error('Fee structure not found');
   db.prepare(`
     UPDATE fee_structures SET name = ?, status = ?, effective_date = ?, updated_at = datetime('now')
     WHERE id = ?
-  `).run(data.name.trim(), data.status, data.effective_date, data.id);
+  `).run(data.name.trim(), data.status || old.status, data.effective_date, data.id);
   audit('update', 'fee_structures', data.id, old, data);
   return { success: true };
 }
@@ -98,6 +118,9 @@ function addComponent(data) {
   const { fee_structure_id, component_name, amount, frequency, effective_date, status } = data;
   if (!fee_structure_id || !component_name || amount == null || !frequency) {
     throw new Error('Component name, amount and frequency are required');
+  }
+  if (!Number.isFinite(Number(amount)) || Number(amount) < 0) {
+    throw new Error('Amount must be zero or greater');
   }
   const result = getDb().prepare(`
     INSERT INTO fee_components (fee_structure_id, component_name, amount, frequency, effective_date, status)
@@ -112,12 +135,18 @@ function addComponent(data) {
 
 function updateComponent(data) {
   requireAuth();
+  if (!data?.id || !data?.component_name?.trim() || data?.amount == null || !data?.frequency) {
+    throw new Error('Component name, amount and frequency are required');
+  }
+  if (!Number.isFinite(Number(data.amount)) || Number(data.amount) < 0) {
+    throw new Error('Amount must be zero or greater');
+  }
   getDb().prepare(`
     UPDATE fee_components SET component_name = ?, amount = ?, frequency = ?,
       effective_date = ?, status = ? WHERE id = ?
   `).run(
     data.component_name.trim(), Number(data.amount), data.frequency,
-    data.effective_date, data.status, data.id
+    data.effective_date || new Date().toISOString().slice(0, 10), data.status || 'Active', data.id
   );
   audit('update', 'fee_components', data.id, null, data);
   return { success: true };
@@ -135,18 +164,40 @@ function deleteComponent(id) {
 function listDiscounts(filters = {}) {
   requireAuth();
   let sql = `
-    SELECT d.*, st.student_code, st.student_name, s.session_name
+    SELECT d.*, st.student_code, st.student_name, st.father_name, st.status AS student_status,
+      s.session_name, c.class_name, c.class_code, g.guardian_name
     FROM student_discounts d
     JOIN students st ON st.id = d.student_id
     JOIN academic_sessions s ON s.id = d.session_id
+    LEFT JOIN student_enrollments e ON e.student_id = st.id AND e.session_id = d.session_id
+    LEFT JOIN classes c ON c.id = e.class_id
+    LEFT JOIN student_guardians sg ON sg.student_id = st.id
+    LEFT JOIN guardians g ON g.id = sg.guardian_id
     WHERE 1=1
   `;
   const params = [];
+  if (filters.q) {
+    const q = `%${String(filters.q).trim()}%`;
+    sql += ` AND (st.student_code LIKE ? OR st.student_name LIKE ? OR st.father_name LIKE ? OR d.reason LIKE ? OR c.class_name LIKE ? OR g.guardian_name LIKE ?)`;
+    params.push(q, q, q, q, q, q);
+  }
   if (filters.session_id) { sql += ' AND d.session_id = ?'; params.push(filters.session_id); }
+  if (filters.class_id) { sql += ' AND e.class_id = ?'; params.push(filters.class_id); }
   if (filters.student_id) { sql += ' AND d.student_id = ?'; params.push(filters.student_id); }
   if (filters.status) { sql += ' AND d.status = ?'; params.push(filters.status); }
-  sql += ' ORDER BY d.effective_date DESC';
+  sql += ' ORDER BY d.effective_date DESC, d.id DESC';
   return getDb().prepare(sql).all(...params);
+}
+
+function validateDiscountValue(discountType, discountValue) {
+  const num = Number(discountValue);
+  if (!Number.isFinite(num) || num < 0) {
+    throw new Error('Discount value must be zero or greater');
+  }
+  if (discountType === 'Percentage' && num > 100) {
+    throw new Error('Percentage discount cannot exceed 100');
+  }
+  return num;
 }
 
 function createDiscount(data) {
@@ -155,14 +206,12 @@ function createDiscount(data) {
   if (!student_id || !session_id || !discount_type || discount_value == null || !effective_date) {
     throw new Error('Student, session, discount type, value and effective date are required');
   }
-  if (discount_type === 'Percentage' && Number(discount_value) > 100) {
-    throw new Error('Percentage discount cannot exceed 100');
-  }
+  const numValue = validateDiscountValue(discount_type, discount_value);
   const result = getDb().prepare(`
     INSERT INTO student_discounts (student_id, session_id, discount_type, discount_value, reason, status, effective_date)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
-    student_id, session_id, discount_type, Number(discount_value),
+    student_id, session_id, discount_type, numValue,
     reason || null, status || 'Active', effective_date
   );
   audit('create', 'discounts', result.lastInsertRowid, null, data);
@@ -171,12 +220,16 @@ function createDiscount(data) {
 
 function updateDiscount(data) {
   requireAuth();
+  if (!data?.id || !data?.discount_type || data?.discount_value == null || !data?.effective_date) {
+    throw new Error('Discount type, value and effective date are required');
+  }
+  const numValue = validateDiscountValue(data.discount_type, data.discount_value);
   getDb().prepare(`
     UPDATE student_discounts SET discount_type = ?, discount_value = ?, reason = ?,
       status = ?, effective_date = ?, updated_at = datetime('now') WHERE id = ?
   `).run(
-    data.discount_type, Number(data.discount_value), data.reason || null,
-    data.status, data.effective_date, data.id
+    data.discount_type, numValue, data.reason || null,
+    data.status || 'Active', data.effective_date, data.id
   );
   audit('update', 'discounts', data.id, null, data);
   return { success: true };
@@ -288,7 +341,8 @@ function listAssignments(filters = {}) {
   let sql = `
     SELECT fa.*, s.session_name, c.class_name, fs.name AS structure_name,
       u.full_name AS assigned_by_name,
-      (SELECT COUNT(*) FROM fee_assignment_items ai WHERE ai.fee_assignment_id = fa.id) AS student_count
+      (SELECT COUNT(*) FROM fee_assignment_items ai WHERE ai.fee_assignment_id = fa.id) AS student_count,
+      (SELECT COUNT(*) FROM fee_vouchers v WHERE v.fee_assignment_id = fa.id) AS voucher_count
     FROM fee_assignments fa
     JOIN academic_sessions s ON s.id = fa.session_id
     JOIN classes c ON c.id = fa.class_id
@@ -303,9 +357,39 @@ function listAssignments(filters = {}) {
   return getDb().prepare(sql).all(...params);
 }
 
+function deleteAssignment(id) {
+  requireRole('Administrator', 'Accountant');
+  const assignmentId = Number(id);
+  if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+    throw new Error('A valid fee assignment is required');
+  }
+  const db = getDb();
+  const old = db.prepare('SELECT * FROM fee_assignments WHERE id = ?').get(assignmentId);
+  if (!old) throw new Error('Fee assignment not found');
+
+  const itemsCount = db.prepare('SELECT COUNT(*) AS c FROM fee_assignment_items WHERE fee_assignment_id = ?').get(assignmentId).c;
+  const voucherCount = db.prepare('SELECT COUNT(*) AS c FROM fee_vouchers WHERE fee_assignment_id = ?').get(assignmentId).c;
+
+  const tx = db.transaction(() => {
+    db.prepare(`
+      UPDATE fee_vouchers SET fee_assignment_id = NULL, updated_at = datetime('now')
+      WHERE fee_assignment_id = ?
+    `).run(assignmentId);
+    db.prepare('DELETE FROM fee_assignment_items WHERE fee_assignment_id = ?').run(assignmentId);
+    db.prepare('DELETE FROM fee_assignments WHERE id = ?').run(assignmentId);
+  });
+
+  tx();
+  audit('delete', 'fee_assignments', assignmentId, old, {
+    items_removed: itemsCount,
+    detached_vouchers: voucherCount
+  });
+  return { success: true, removed_items: itemsCount, detached_vouchers: voucherCount };
+}
+
 module.exports = {
   listStructures, getStructure, createStructure, updateStructure,
   addComponent, updateComponent, deleteComponent,
   listDiscounts, createDiscount, updateDiscount, deactivateDiscount, getActiveDiscount,
-  previewAssignment, assignFees, listAssignments
+  previewAssignment, assignFees, listAssignments, deleteAssignment
 };

@@ -43,6 +43,8 @@ const api = {
     get: (id) => ipcRenderer.invoke('students:get', id),
     create: (data) => ipcRenderer.invoke('students:create', data),
     update: (data) => ipcRenderer.invoke('students:update', data),
+    deleteSummary: (id) => ipcRenderer.invoke('students:deleteSummary', id),
+    delete: (id) => ipcRenderer.invoke('students:delete', id),
     search: (filters) => ipcRenderer.invoke('students:search', filters),
     nextId: () => ipcRenderer.invoke('students:nextId')
   },
@@ -87,7 +89,8 @@ const api = {
   feeAssignments: {
     preview: (data) => ipcRenderer.invoke('feeAssignments:preview', data),
     assign: (data) => ipcRenderer.invoke('feeAssignments:assign', data),
-    list: (filters) => ipcRenderer.invoke('feeAssignments:list', filters)
+    list: (filters) => ipcRenderer.invoke('feeAssignments:list', filters),
+    delete: (id) => ipcRenderer.invoke('feeAssignments:delete', id)
   },
 
   // Vouchers

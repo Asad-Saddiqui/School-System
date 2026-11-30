@@ -21,6 +21,7 @@ Pages.vouchers = {
         <div class="btn-group">
           <button class="btn btn-secondary" id="btn-preview">Preview</button>
           <button class="btn btn-primary" id="btn-gen" disabled>Generate Vouchers</button>
+          <button class="btn btn-secondary" id="btn-gen-challans">Generate Active Challans</button>
           <button class="btn btn-secondary" id="btn-print-all">Print Challans</button>
         </div>
       </div>
@@ -78,21 +79,48 @@ Pages.vouchers = {
       } catch (e) { Utils.toast(e.message, 'error'); }
     };
 
+    const generateAndOfferPrint = async (p, toastLabel, printPrompt) => {
+      const res = await Utils.api(window.api.vouchers.generate, p);
+      Utils.toast(`${toastLabel} ${res.count}`);
+      document.getElementById('btn-gen').disabled = true;
+      await loadList();
+      if (res.count > 0 && Utils.confirmDialog(printPrompt)) {
+        await Challan.printBatch({
+          session_id: p.session_id,
+          class_id: p.class_id,
+          month: p.month,
+          year: p.year
+        });
+      }
+    };
+
     document.getElementById('btn-gen').onclick = async () => {
       if (!Utils.confirmDialog('Generate vouchers for the previewed students?')) return;
       try {
-        const res = await Utils.api(window.api.vouchers.generate, payload());
-        Utils.toast(`Generated ${res.count} vouchers`);
-        document.getElementById('btn-gen').disabled = true;
-        await loadList();
-        if (res.count > 0 && Utils.confirmDialog('Print fee challans now?')) {
-          await Challan.printBatch({
-            session_id: payload().session_id,
-            class_id: payload().class_id,
-            month: payload().month,
-            year: payload().year
-          });
+        await generateAndOfferPrint(payload(), 'Generated vouchers:', 'Print fee challans now?');
+      } catch (e) { Utils.toast(e.message, 'error'); }
+    };
+
+    document.getElementById('btn-gen-challans').onclick = async () => {
+      const p = payload();
+      if (!p.session_id || !p.class_id) {
+        Utils.toast('Please select a session and class before generating challans', 'error');
+        return;
+      }
+      if (!p.due_date || !p.month || !p.year) {
+        Utils.toast('Please select month, year and due date', 'error');
+        return;
+      }
+      try {
+        const preview = await Utils.api(window.api.vouchers.previewGenerate, p);
+        if (preview.new_vouchers === 0) {
+          Utils.toast('No active student challans are due for this selection', 'warning');
+          return;
         }
+        if (!Utils.confirmDialog(`Generate ${preview.new_vouchers} challans for active students in ${Utils.monthName(p.month)} ${p.year}?`)) {
+          return;
+        }
+        await generateAndOfferPrint(p, 'Generated challans:', 'Print these challans now?');
       } catch (e) { Utils.toast(e.message, 'error'); }
     };
 

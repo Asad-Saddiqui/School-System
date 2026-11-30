@@ -87,6 +87,11 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('students:get', wrap((_, id) => students.get(id)));
   ipcMain.handle('students:create', wrap((_, data) => students.create(data)));
   ipcMain.handle('students:update', wrap((_, data) => students.update(data)));
+  ipcMain.handle('students:deleteSummary', wrap((_, id) => students.getDeleteSummary(id)));
+  ipcMain.handle('students:delete', wrap((_, id) => {
+    const dir = path.join(userDataPath, 'challan-receipts');
+    return students.remove(id, dir);
+  }));
   ipcMain.handle('students:search', wrap((_, f) => students.search(f || {})));
   ipcMain.handle('students:nextId', wrap(() => students.nextId()));
 
@@ -122,6 +127,7 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('feeAssignments:preview', wrap((_, data) => fees.previewAssignment(data)));
   ipcMain.handle('feeAssignments:assign', wrap((_, data) => fees.assignFees(data)));
   ipcMain.handle('feeAssignments:list', wrap((_, f) => fees.listAssignments(f || {})));
+  ipcMain.handle('feeAssignments:delete', wrap((_, id) => fees.deleteAssignment(id)));
 
   // Vouchers
   ipcMain.handle('vouchers:previewGenerate', wrap((_, data) => vouchers.previewGenerate(data)));

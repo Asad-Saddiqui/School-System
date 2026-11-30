@@ -1,5 +1,6 @@
 const { getDb } = require('../database/db');
 const { requireAuth, audit } = require('./helpers');
+const { roundMoney } = require('./calculations');
 
 function normalizePhone(value) {
   return value && String(value).trim() ? String(value).trim() : null;
@@ -8,9 +9,14 @@ function normalizePhone(value) {
 function list(filters = {}) {
   requireAuth();
   let sql = `
-    SELECT g.*, (
-      SELECT COUNT(*) FROM student_guardians sg WHERE sg.guardian_id = g.id
-    ) AS student_count
+    SELECT g.*,
+      (SELECT COUNT(*) FROM student_guardians sg WHERE sg.guardian_id = g.id) AS student_count,
+      (
+        SELECT GROUP_CONCAT(s.student_name, ', ')
+        FROM student_guardians sg
+        JOIN students s ON s.id = sg.student_id
+        WHERE sg.guardian_id = g.id
+      ) AS linked_student_names
     FROM guardians g
     WHERE 1=1
   `;
@@ -18,8 +24,16 @@ function list(filters = {}) {
 
   if (filters.q) {
     const q = `%${filters.q}%`;
-    sql += ' AND (g.guardian_name LIKE ? OR g.phone LIKE ? OR g.alternate_phone LIKE ? OR g.cnic LIKE ?)';
-    params.push(q, q, q, q);
+    sql += ` AND (
+      g.guardian_name LIKE ? OR g.phone LIKE ? OR g.alternate_phone LIKE ?
+      OR g.cnic LIKE ? OR g.email LIKE ? OR g.profession LIKE ? OR g.address LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM student_guardians sg2
+        JOIN students s2 ON s2.id = sg2.student_id
+        WHERE sg2.guardian_id = g.id AND (s2.student_name LIKE ? OR s2.student_code LIKE ?)
+      )
+    )`;
+    params.push(q, q, q, q, q, q, q, q, q);
   }
 
   if (filters.status) {
@@ -42,7 +56,10 @@ function get(id) {
   if (!guardian) return null;
 
   const studentLinks = getDb().prepare(`
-    SELECT sg.*, s.student_code, s.student_name, c.class_name, se.session_id, ss.session_name
+    SELECT sg.*, s.student_code, s.student_name, s.father_name, s.phone AS student_phone,
+      s.status AS student_status, c.class_name, se.session_id, ss.session_name,
+      COALESCE((SELECT SUM(v.paid_amount) FROM fee_vouchers v WHERE v.student_id = s.id AND v.status != 'Cancelled'), 0) AS paid,
+      COALESCE((SELECT SUM(v.remaining_balance) FROM fee_vouchers v WHERE v.student_id = s.id AND v.status != 'Cancelled'), 0) AS outstanding
     FROM student_guardians sg
     JOIN students s ON s.id = sg.student_id
     LEFT JOIN student_enrollments se ON se.student_id = s.id AND se.status = 'Active'
@@ -50,7 +67,11 @@ function get(id) {
     LEFT JOIN academic_sessions ss ON ss.id = se.session_id
     WHERE sg.guardian_id = ?
     ORDER BY s.student_name ASC
-  `).all(id);
+  `).all(id).map((row) => ({
+    ...row,
+    paid: roundMoney(row.paid),
+    outstanding: roundMoney(row.outstanding)
+  }));
 
   return { ...guardian, students: studentLinks };
 }

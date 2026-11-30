@@ -619,7 +619,14 @@ const App = (() => {
     runSplashThen(() => { routeAfterSplash(); });
   }
 
-  return { init, navigate, canManageFees: () => ['Administrator', 'Accountant'].includes(currentUser?.role) };
+  return {
+    init,
+    navigate,
+    isAdmin: () => currentUser?.role === 'Administrator',
+    canDeleteStudents: () => ['Administrator', 'Staff'].includes(currentUser?.role),
+    canPromoteStudents: () => ['Administrator', 'Staff'].includes(currentUser?.role),
+    canManageFees: () => ['Administrator', 'Accountant'].includes(currentUser?.role)
+  };
 })();
 
 document.addEventListener('DOMContentLoaded', () => App.init());

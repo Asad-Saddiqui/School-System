@@ -1,18 +1,26 @@
 const { getDb } = require('../database/db');
-const { requireAuth, audit } = require('./helpers');
+const { requireAuth, requireRole, audit } = require('./helpers');
 
 function list(filters = {}) {
   requireAuth();
   let sql = `
     SELECT e.*, st.student_code, st.student_name, st.father_name, st.phone,
-      s.session_name, c.class_name
+      st.status AS student_status, s.session_name, c.class_name, c.class_code,
+      g.guardian_name, g.phone AS guardian_phone
     FROM student_enrollments e
     JOIN students st ON st.id = e.student_id
     JOIN academic_sessions s ON s.id = e.session_id
     JOIN classes c ON c.id = e.class_id
+    LEFT JOIN student_guardians sg ON sg.student_id = st.id
+    LEFT JOIN guardians g ON g.id = sg.guardian_id
     WHERE 1=1
   `;
   const params = [];
+  if (filters.q) {
+    const q = `%${filters.q}%`;
+    sql += ` AND (st.student_code LIKE ? OR st.student_name LIKE ? OR st.father_name LIKE ? OR g.guardian_name LIKE ? OR c.class_name LIKE ?)`;
+    params.push(q, q, q, q, q);
+  }
   if (filters.session_id) { sql += ' AND e.session_id = ?'; params.push(filters.session_id); }
   if (filters.class_id) { sql += ' AND e.class_id = ?'; params.push(filters.class_id); }
   if (filters.student_id) { sql += ' AND e.student_id = ?'; params.push(filters.student_id); }
@@ -24,8 +32,10 @@ function list(filters = {}) {
 function history(studentId) {
   requireAuth();
   return getDb().prepare(`
-    SELECT e.*, s.session_name, c.class_name
+    SELECT e.*, s.session_name, c.class_name, c.class_code,
+      st.student_code, st.student_name, st.father_name
     FROM student_enrollments e
+    JOIN students st ON st.id = e.student_id
     JOIN academic_sessions s ON s.id = e.session_id
     JOIN classes c ON c.id = e.class_id
     WHERE e.student_id = ?
@@ -73,12 +83,15 @@ function create(data) {
 }
 
 function promote(data) {
-  requireAuth();
+  requireRole('Administrator', 'Staff');
   const { student_id, new_session_id, new_class_id, enrollment_date } = data;
   if (!student_id || !new_session_id || !new_class_id) {
     throw new Error('Student, new session and new class are required');
   }
   const db = getDb();
+  const student = db.prepare('SELECT id, status FROM students WHERE id = ?').get(student_id);
+  if (!student) throw new Error('Student not found');
+  if (student.status !== 'Active') throw new Error('Only active students can be promoted');
 
   const tx = db.transaction(() => {
     db.prepare(`
