@@ -127,6 +127,7 @@ function registerHandlers(ipcMain, ctx) {
   ipcMain.handle('feeAssignments:preview', wrap((_, data) => fees.previewAssignment(data)));
   ipcMain.handle('feeAssignments:assign', wrap((_, data) => fees.assignFees(data)));
   ipcMain.handle('feeAssignments:list', wrap((_, f) => fees.listAssignments(f || {})));
+  ipcMain.handle('feeAssignments:get', wrap((_, id) => fees.getAssignment(id)));
   ipcMain.handle('feeAssignments:delete', wrap((_, id) => fees.deleteAssignment(id)));
 
   // Vouchers

@@ -90,6 +90,7 @@ const api = {
     preview: (data) => ipcRenderer.invoke('feeAssignments:preview', data),
     assign: (data) => ipcRenderer.invoke('feeAssignments:assign', data),
     list: (filters) => ipcRenderer.invoke('feeAssignments:list', filters),
+    get: (id) => ipcRenderer.invoke('feeAssignments:get', id),
     delete: (id) => ipcRenderer.invoke('feeAssignments:delete', id)
   },
 

@@ -1,5 +1,5 @@
 const { getDb } = require('../database/db');
-const { requireAuth, requireRole, audit } = require('./helpers');
+const { requireAuth, requireRole, audit, getCurrentUser } = require('./helpers');
 const {
   roundMoney, computeDiscount, computeNetFee, sumComponents, monthlyFeeFromComponents
 } = require('./calculations');
@@ -253,25 +253,52 @@ function getActiveDiscount(studentId, sessionId) {
 /* ---------- Fee Assignment ---------- */
 
 function previewAssignment(data) {
-  requireAuth();
+  requireRole('Administrator', 'Accountant');
   const { session_id, class_id, fee_structure_id } = data;
   if (!session_id || !class_id || !fee_structure_id) {
     throw new Error('Session, class and fee structure are required');
   }
   const structure = getStructure(fee_structure_id);
   if (!structure) throw new Error('Fee structure not found');
-  const gross = monthlyFeeFromComponents(structure.components);
+  if (structure.status !== 'Active') {
+    throw new Error('Selected fee structure is inactive');
+  }
+  if (Number(structure.session_id) !== Number(session_id) || Number(structure.class_id) !== Number(class_id)) {
+    throw new Error('Selected fee structure does not belong to the chosen session and class');
+  }
 
-  const students = getDb().prepare(`
-    SELECT st.id, st.student_code, st.student_name
+  const activeComponents = (structure.components || []).filter((c) => c.status !== 'Inactive');
+  const monthlyComponents = activeComponents.filter((c) => c.frequency === 'Monthly');
+  const nonMonthlyComponents = activeComponents.filter((c) => c.frequency !== 'Monthly');
+  const gross = monthlyFeeFromComponents(structure.components);
+  const db = getDb();
+
+  const students = db.prepare(`
+    SELECT st.id, st.student_code, st.student_name, st.father_name,
+      g.guardian_name,
+      (
+        SELECT ai.net_fee FROM fee_assignment_items ai
+        JOIN fee_assignments fa ON fa.id = ai.fee_assignment_id
+        WHERE ai.student_id = st.id AND fa.class_id = ?
+        ORDER BY fa.effective_date DESC, fa.id DESC LIMIT 1
+      ) AS previous_net_fee,
+      (
+        SELECT fa.effective_date FROM fee_assignment_items ai
+        JOIN fee_assignments fa ON fa.id = ai.fee_assignment_id
+        WHERE ai.student_id = st.id AND fa.class_id = ?
+        ORDER BY fa.effective_date DESC, fa.id DESC LIMIT 1
+      ) AS previous_effective_date
     FROM student_enrollments e
     JOIN students st ON st.id = e.student_id
+    LEFT JOIN student_guardians sg ON sg.student_id = st.id
+    LEFT JOIN guardians g ON g.id = sg.guardian_id
     WHERE e.session_id = ? AND e.class_id = ? AND e.status = 'Active' AND st.status = 'Active'
     ORDER BY st.student_name
-  `).all(session_id, class_id);
+  `).all(class_id, class_id, session_id, class_id);
 
   let totalDiscounts = 0;
   let totalNet = 0;
+  let newStudentsCount = 0;
   const rows = students.map((st) => {
     const disc = getActiveDiscount(st.id, session_id);
     const discountAmount = disc
@@ -280,68 +307,101 @@ function previewAssignment(data) {
     const net = computeNetFee(gross, discountAmount);
     totalDiscounts += discountAmount;
     totalNet += net;
+    const hasPrior = st.previous_net_fee != null;
+    if (!hasPrior) newStudentsCount += 1;
     return {
       ...st,
       gross_fee: gross,
       discount_amount: discountAmount,
       net_fee: net,
       discount_type: disc?.discount_type || null,
-      discount_value: disc?.discount_value || null
+      discount_value: disc?.discount_value || null,
+      discount_reason: disc?.reason || null,
+      already_assigned: hasPrior,
+      previous_net_fee: hasPrior ? roundMoney(st.previous_net_fee) : null
     };
   });
 
   return {
     students_found: students.length,
+    unassigned_count: newStudentsCount,
     gross_fee_per_student: gross,
     total_gross: roundMoney(gross * students.length),
     total_discounts: roundMoney(totalDiscounts),
     total_net: roundMoney(totalNet),
+    monthly_components: monthlyComponents,
+    non_monthly_components: nonMonthlyComponents,
     students: rows,
     structure
   };
 }
 
 function assignFees(data) {
-  requireAuth();
-  const { session_id, class_id, fee_structure_id, effective_date, notes } = data;
+  requireRole('Administrator', 'Accountant');
+  const { session_id, class_id, fee_structure_id, effective_date, notes, student_ids } = data;
   if (!effective_date) throw new Error('Effective date is required');
 
   const preview = previewAssignment(data);
   if (preview.students_found === 0) throw new Error('No active students found in this class');
 
+  let targetStudents = preview.students;
+  if (Array.isArray(student_ids)) {
+    const idSet = new Set(student_ids.map((id) => Number(id)));
+    targetStudents = preview.students.filter((st) => idSet.has(Number(st.id)));
+    if (targetStudents.length === 0) {
+      throw new Error('Select at least one active student to assign fees');
+    }
+  }
+
+  const totalGross = roundMoney(targetStudents.reduce((s, r) => s + r.gross_fee, 0));
+  const totalDiscounts = roundMoney(targetStudents.reduce((s, r) => s + r.discount_amount, 0));
+  const totalNet = roundMoney(targetStudents.reduce((s, r) => s + r.net_fee, 0));
+
   const db = getDb();
-  const user = require('./helpers').getCurrentUser();
+  const user = getCurrentUser();
+  const cleanNotes = notes && String(notes).trim() ? String(notes).trim() : null;
 
   const tx = db.transaction(() => {
     const result = db.prepare(`
       INSERT INTO fee_assignments (session_id, class_id, fee_structure_id, effective_date, assigned_by, notes)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(session_id, class_id, fee_structure_id, effective_date, user?.id || null, notes || null);
+    `).run(session_id, class_id, fee_structure_id, effective_date, user?.id || null, cleanNotes);
     const assignmentId = result.lastInsertRowid;
 
     const insertItem = db.prepare(`
       INSERT INTO fee_assignment_items (fee_assignment_id, student_id, gross_fee, discount_amount, net_fee)
       VALUES (?, ?, ?, ?, ?)
     `);
-    for (const st of preview.students) {
+    for (const st of targetStudents) {
       insertItem.run(assignmentId, st.id, st.gross_fee, st.discount_amount, st.net_fee);
     }
     return assignmentId;
   });
 
   const id = tx();
+  const effectivePreview = {
+    ...preview,
+    students_found: targetStudents.length,
+    total_gross: totalGross,
+    total_discounts: totalDiscounts,
+    total_net: totalNet,
+    students: targetStudents
+  };
   audit('assign', 'fee_assignments', id, null, {
-    session_id, class_id, fee_structure_id, students: preview.students_found
+    session_id, class_id, fee_structure_id, students: targetStudents.length, total_net: totalNet
   });
-  return { success: true, id, preview };
+  return { success: true, id, preview: effectivePreview };
 }
 
 function listAssignments(filters = {}) {
   requireAuth();
   let sql = `
-    SELECT fa.*, s.session_name, c.class_name, fs.name AS structure_name,
+    SELECT fa.*, s.session_name, c.class_name, c.class_code, fs.name AS structure_name,
       u.full_name AS assigned_by_name,
       (SELECT COUNT(*) FROM fee_assignment_items ai WHERE ai.fee_assignment_id = fa.id) AS student_count,
+      (SELECT COALESCE(SUM(ai.gross_fee), 0) FROM fee_assignment_items ai WHERE ai.fee_assignment_id = fa.id) AS total_gross,
+      (SELECT COALESCE(SUM(ai.discount_amount), 0) FROM fee_assignment_items ai WHERE ai.fee_assignment_id = fa.id) AS total_discounts,
+      (SELECT COALESCE(SUM(ai.net_fee), 0) FROM fee_assignment_items ai WHERE ai.fee_assignment_id = fa.id) AS total_net,
       (SELECT COUNT(*) FROM fee_vouchers v WHERE v.fee_assignment_id = fa.id) AS voucher_count
     FROM fee_assignments fa
     JOIN academic_sessions s ON s.id = fa.session_id
@@ -351,10 +411,72 @@ function listAssignments(filters = {}) {
     WHERE 1=1
   `;
   const params = [];
+  if (filters.q) {
+    const q = `%${String(filters.q).trim()}%`;
+    sql += ` AND (fs.name LIKE ? OR c.class_name LIKE ? OR c.class_code LIKE ? OR fa.notes LIKE ? OR u.full_name LIKE ?)`;
+    params.push(q, q, q, q, q);
+  }
   if (filters.session_id) { sql += ' AND fa.session_id = ?'; params.push(filters.session_id); }
   if (filters.class_id) { sql += ' AND fa.class_id = ?'; params.push(filters.class_id); }
   sql += ' ORDER BY fa.effective_date DESC, fa.id DESC';
-  return getDb().prepare(sql).all(...params);
+  return getDb().prepare(sql).all(...params).map((r) => ({
+    ...r,
+    total_gross: roundMoney(r.total_gross),
+    total_discounts: roundMoney(r.total_discounts),
+    total_net: roundMoney(r.total_net)
+  }));
+}
+
+function getAssignment(id) {
+  requireAuth();
+  const assignmentId = Number(id);
+  if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+    throw new Error('A valid fee assignment is required');
+  }
+  const db = getDb();
+  const assignment = db.prepare(`
+    SELECT fa.*, s.session_name, c.class_name, c.class_code, fs.name AS structure_name,
+      u.full_name AS assigned_by_name,
+      (SELECT COUNT(*) FROM fee_vouchers v WHERE v.fee_assignment_id = fa.id) AS voucher_count
+    FROM fee_assignments fa
+    JOIN academic_sessions s ON s.id = fa.session_id
+    JOIN classes c ON c.id = fa.class_id
+    JOIN fee_structures fs ON fs.id = fa.fee_structure_id
+    LEFT JOIN users u ON u.id = fa.assigned_by
+    WHERE fa.id = ?
+  `).get(assignmentId);
+  if (!assignment) throw new Error('Fee assignment not found');
+
+  const items = db.prepare(`
+    SELECT ai.*, st.student_code, st.student_name, st.father_name, st.status AS student_status,
+      g.guardian_name
+    FROM fee_assignment_items ai
+    JOIN students st ON st.id = ai.student_id
+    LEFT JOIN student_guardians sg ON sg.student_id = st.id
+    LEFT JOIN guardians g ON g.id = sg.guardian_id
+    WHERE ai.fee_assignment_id = ?
+    ORDER BY st.student_name ASC
+  `).all(assignmentId).map((r) => ({
+    ...r,
+    gross_fee: roundMoney(r.gross_fee),
+    discount_amount: roundMoney(r.discount_amount),
+    net_fee: roundMoney(r.net_fee)
+  }));
+
+  const structure = getStructure(assignment.fee_structure_id);
+  const totals = {
+    student_count: items.length,
+    total_gross: roundMoney(items.reduce((s, r) => s + r.gross_fee, 0)),
+    total_discounts: roundMoney(items.reduce((s, r) => s + r.discount_amount, 0)),
+    total_net: roundMoney(items.reduce((s, r) => s + r.net_fee, 0))
+  };
+
+  return {
+    assignment,
+    items,
+    components: structure?.components || [],
+    totals
+  };
 }
 
 function deleteAssignment(id) {
@@ -391,5 +513,5 @@ module.exports = {
   listStructures, getStructure, createStructure, updateStructure,
   addComponent, updateComponent, deleteComponent,
   listDiscounts, createDiscount, updateDiscount, deactivateDiscount, getActiveDiscount,
-  previewAssignment, assignFees, listAssignments, deleteAssignment
+  previewAssignment, assignFees, listAssignments, getAssignment, deleteAssignment
 };

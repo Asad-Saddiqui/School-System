@@ -114,12 +114,66 @@ test('student delete and fee assignment delete preserve integrity and enforce RB
     assert.throws(() => fees.createDiscount({ student_id: st1.id, session_id: sess.id, discount_type: 'Fixed', discount_value: -10, effective_date: '2026-04-01' }), /zero or greater/);
     fees.updateDiscount({ id: discRes.id, discount_type: 'Fixed', discount_value: 500, effective_date: '2026-04-01', status: 'Active', reason: 'Sibling updated' });
 
+    // Preview enforcement & component breakdown checks before assigning
+    asUser('Staff', 3, 'staff');
+    assert.throws(
+      () => fees.previewAssignment({ session_id: sess.id, class_id: cls.id, fee_structure_id: fsRes.id }),
+      /Insufficient permissions/
+    );
+    asUser('Administrator', 1, 'admin');
+    assert.throws(() => fees.previewAssignment({ session_id: sess.id, class_id: cls.id + 999, fee_structure_id: fsRes.id }));
+    const inactiveFs = fees.createStructure({
+      name: 'Inactive Temp',
+      session_id: sess.id,
+      class_id: cls.id,
+      effective_date: '2026-04-01',
+      components: [{ component_name: 'Tuition Fee', amount: 1000, frequency: 'Monthly' }]
+    });
+    fees.updateStructure({ id: inactiveFs.id, name: 'Inactive Temp', effective_date: '2026-04-01', status: 'Inactive' });
+    assert.throws(() => fees.previewAssignment({ session_id: sess.id, class_id: cls.id, fee_structure_id: inactiveFs.id }), /Active/i);
+
+    const previewBefore = fees.previewAssignment({
+      session_id: sess.id,
+      class_id: cls.id,
+      fee_structure_id: fsRes.id
+    });
+    assert.equal(previewBefore.students_found, 2);
+    assert.equal(previewBefore.unassigned_count, 2);
+    assert.equal(previewBefore.monthly_components.length, 1);
+    assert.equal(previewBefore.non_monthly_components.length, 1);
+    assert.equal(previewBefore.students.every((s) => s.already_assigned === false), true);
+
     const asg1 = fees.assignFees({
       session_id: sess.id,
       class_id: cls.id,
       fee_structure_id: fsRes.id,
-      effective_date: '2026-04-01'
+      effective_date: '2026-04-01',
+      notes: 'Initial April batch'
     });
+
+    const previewAfter = fees.previewAssignment({
+      session_id: sess.id,
+      class_id: cls.id,
+      fee_structure_id: fsRes.id
+    });
+    assert.equal(previewAfter.unassigned_count, 0);
+    const pSt1 = previewAfter.students.find((s) => s.student_id === st1.id || s.id === st1.id);
+    assert.equal(pSt1.already_assigned, true);
+    assert.equal(pSt1.previous_net_fee, 4500);
+    assert.equal(pSt1.previous_effective_date, '2026-04-01');
+
+    const asgList = fees.listAssignments({ q: 'Initial April' });
+    assert.equal(asgList.length, 1);
+    assert.equal(asgList[0].total_gross, 10000);
+    assert.equal(asgList[0].total_discounts, 500);
+    assert.equal(asgList[0].total_net, 9500);
+
+    const asg1Detail = fees.getAssignment(asg1.id);
+    assert.equal(asg1Detail.assignment.notes, 'Initial April batch');
+    assert.equal(asg1Detail.items.length, 2);
+    assert.equal(asg1Detail.components.length, 2);
+    assert.equal(asg1Detail.totals.total_net, 9500);
+
     const asg2 = fees.assignFees({
       session_id: sess.id,
       class_id: cls.id,
@@ -173,6 +227,27 @@ test('student delete and fee assignment delete preserve integrity and enforce RB
     const vSt1AfterAsgDel = vouchers.get(vSt1.id);
     assert.equal(vSt1AfterAsgDel.fee_assignment_id, null);
     assert.equal(vSt1AfterAsgDel.paid_amount, 2000);
+
+    // Selective student_ids assignment + notes + getAssignment/listAssignments check
+    const asgSelective = fees.assignFees({
+      session_id: sess.id,
+      class_id: cls.id,
+      fee_structure_id: fsRes.id,
+      effective_date: '2026-06-01',
+      notes: 'Only Student One',
+      student_ids: [st1.id]
+    });
+    const selList = fees.listAssignments({ q: 'Only Student' });
+    assert.equal(selList.length, 1);
+    assert.equal(selList[0].student_count, 1);
+    assert.equal(selList[0].total_gross, 5000);
+    assert.equal(selList[0].total_discounts, 500);
+    assert.equal(selList[0].total_net, 4500);
+    const selDetail = fees.getAssignment(asgSelective.id);
+    assert.equal(selDetail.items.length, 1);
+    assert.equal(selDetail.items[0].student_id, st1.id);
+    assert.equal(selDetail.assignment.notes, 'Only Student One');
+    fees.deleteAssignment(asgSelective.id);
 
     // Enriched guardian list/get and enrollment list/history checks
     const gList = guardians.list({ q: 'Student One' });
