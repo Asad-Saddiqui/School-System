@@ -8,16 +8,13 @@ Pages.vouchers = {
         <div><p>Generate monthly fee vouchers and auto-print student challans.</p></div>
       </div>
       <div class="panel">
-        <div class="form-row cols-5">
+        <div class="form-row cols-4">
           <div class="form-group"><label>Session</label>
             <select id="f-sid">${Utils.optionList(sessions, 'id', 'session_name')}</select></div>
           <div class="form-group"><label>Class</label>
             <select id="f-cid"></select></div>
           <div class="form-group"><label>Month</label>
-            <select id="f-month">${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) =>
-              `<option value="${m}" ${m === now.getMonth()+1 ? 'selected' : ''}>${Utils.monthName(m)}</option>`).join('')}</select></div>
-          <div class="form-group"><label>Year</label>
-            <input id="f-year" type="number" value="${now.getFullYear()}" /></div>
+            <select id="f-month"></select></div>
           <div class="form-group"><label>Due Date</label>
             <input id="f-due" type="date" value="${Utils.today()}" /></div>
         </div>
@@ -40,11 +37,19 @@ Pages.vouchers = {
     };
     await refreshCls();
 
+    const monthSel = document.getElementById('f-month');
+    const refreshMonths = () => {
+      const s = sessions.find((x) => String(x.id) === String(sid.value));
+      monthSel.innerHTML = Utils.monthOptions(s, monthSel.value);
+    };
+    refreshMonths();
+    const ym = () => Utils.parseYM(monthSel.value);
+
     const payload = () => ({
       session_id: Number(sid.value),
       class_id: Number(cid.value),
-      month: Number(document.getElementById('f-month').value),
-      year: Number(document.getElementById('f-year').value),
+      month: ym().month,
+      year: ym().year,
       due_date: document.getElementById('f-due').value
     });
 
@@ -96,8 +101,8 @@ Pages.vouchers = {
         await Challan.printBatch({
           session_id: Number(sid.value) || undefined,
           class_id: Number(cid.value) || undefined,
-          month: Number(document.getElementById('f-month').value) || undefined,
-          year: Number(document.getElementById('f-year').value) || undefined
+          month: ym().month,
+          year: ym().year
         });
       } catch (e) { Utils.toast(e.message, 'error'); }
     };
@@ -106,8 +111,8 @@ Pages.vouchers = {
       const rows = await Utils.api(window.api.vouchers.list, {
         session_id: Number(sid.value) || undefined,
         class_id: Number(cid.value) || undefined,
-        month: Number(document.getElementById('f-month').value) || undefined,
-        year: Number(document.getElementById('f-year').value) || undefined
+        month: ym().month,
+        year: ym().year
       });
       document.getElementById('list').innerHTML = Utils.table([
         { key: 'voucher_number', label: 'Voucher #' },
@@ -128,10 +133,9 @@ Pages.vouchers = {
         };
       });
     };
-    sid.addEventListener('change', async () => { await refreshCls(); await loadList(); });
+    sid.addEventListener('change', async () => { await refreshCls(); refreshMonths(); await loadList(); });
     cid.addEventListener('change', loadList);
-    document.getElementById('f-month').addEventListener('change', loadList);
-    document.getElementById('f-year').addEventListener('change', loadList);
+    monthSel.addEventListener('change', loadList);
     await loadList();
   }
 };

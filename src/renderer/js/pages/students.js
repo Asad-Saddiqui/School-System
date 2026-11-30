@@ -21,9 +21,7 @@ Pages.students = {
           <div class="form-group"><label>Status</label>
             <select id="f-status"><option value="">All</option><option>Active</option><option>Inactive</option></select></div>
           <div class="form-group"><label>Month</label>
-            <select id="f-month">${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) => `<option value="${m}" ${m === new Date().getMonth()+1 ? 'selected' : ''}>${Utils.monthName(m)}</option>`).join('')}</select></div>
-          <div class="form-group"><label>Year</label>
-            <input id="f-year" type="number" value="${new Date().getFullYear()}" /></div>
+            <select id="f-month"></select></div>
           <div class="form-group"><label>Due Date</label>
             <input id="f-due" type="date" value="${Utils.today()}" /></div>
           <button class="btn btn-primary" id="btn-search">Search</button>
@@ -42,7 +40,14 @@ Pages.students = {
       const classes = await Utils.api(window.api.classes.list, { session_id: sid });
       classSelect.innerHTML = `<option value="">All</option>${Utils.optionList(classes, 'id', 'class_name')}`;
     };
-    document.getElementById('f-session').onchange = refreshClasses;
+    const fMonth = document.getElementById('f-month');
+    const refreshMonths = () => {
+      const sid = document.getElementById('f-session').value;
+      const s = sid ? sessions.find((x) => String(x.id) === String(sid)) : sessions;
+      fMonth.innerHTML = Utils.monthOptions(s, fMonth.value);
+    };
+    refreshMonths();
+    document.getElementById('f-session').onchange = () => { refreshClasses(); refreshMonths(); };
 
     const load = async () => {
       const filters = {
@@ -83,14 +88,20 @@ Pages.students = {
               title: `Add Previous / Pending Fee - ${st.student_name}`,
               body: `<p>Enter only the unpaid amount for this student and month. If a voucher already exists, check its remaining balance instead.</p>
                 <div class="form-group"><label>Session</label><select id="pf-session">${Utils.optionList(sessions, 'id', 'session_name', st.enrollment?.session_id)}</select></div>
-                <div class="form-row">
-                  <div class="form-group"><label>Month</label><select id="pf-month">${Array.from({length:12}, (_,i) => `<option value="${i+1}" ${i === now.getMonth() ? 'selected' : ''}>${Utils.monthName(i+1)}</option>`).join('')}</select></div>
-                  <div class="form-group"><label>Year</label><input id="pf-year" type="number" min="1900" max="9999" value="${now.getFullYear()}" /></div>
-                </div>
+                <div class="form-group"><label>Month</label><select id="pf-month"></select></div>
                 <div class="form-group"><label>Pending Amount (Rs.)</label><input id="pf-amount" type="number" min="0.01" step="0.01" /></div>
                 <div class="form-group"><label>Due Date</label><input id="pf-due" type="date" value="${Utils.today()}" /></div>`,
               footer: `<button class="btn btn-secondary" id="pf-cancel">Cancel</button><button class="btn btn-primary" id="pf-save">Add Pending Fee</button>`
             });
+            const pfSession = modal.el.querySelector('#pf-session');
+            const pfMonth = modal.el.querySelector('#pf-month');
+            const pfPrev = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const refreshPfMonths = (sel) => {
+              const s = sessions.find((x) => String(x.id) === String(pfSession.value));
+              pfMonth.innerHTML = Utils.monthOptions(s, sel);
+            };
+            refreshPfMonths(pfPrev);
+            pfSession.onchange = () => refreshPfMonths(pfMonth.value);
             modal.el.querySelector('#pf-cancel').onclick = () => modal.close();
             modal.el.querySelector('#pf-save').onclick = async () => {
               const save = modal.el.querySelector('#pf-save');
@@ -99,7 +110,7 @@ Pages.students = {
                 const value = (id) => modal.el.querySelector(id).value;
                 await Utils.api(window.api.vouchers.addPending, {
                   student_id: st.id, session_id: Number(value('#pf-session')),
-                  month: Number(value('#pf-month')), year: Number(value('#pf-year')),
+                  month: Utils.parseYM(value('#pf-month')).month, year: Utils.parseYM(value('#pf-month')).year,
                   amount: Number(value('#pf-amount')), due_date: value('#pf-due')
                 });
                 modal.close();
@@ -316,8 +327,8 @@ Pages.students = {
       const payload = {
         session_id: Number(document.getElementById('f-session').value) || undefined,
         class_id: Number(document.getElementById('f-class').value) || undefined,
-        month: Number(document.getElementById('f-month').value),
-        year: Number(document.getElementById('f-year').value),
+        month: Utils.parseYM(fMonth.value).month,
+        year: Utils.parseYM(fMonth.value).year,
         due_date: document.getElementById('f-due').value
       };
 
@@ -432,15 +443,14 @@ Pages.guardians = {
         Number(student.student_id),
         student
       ])).values()];
+      const allSessions = await Utils.api(window.api.sessions.list);
       const modal = Components.openModal({
         title: `${guardian.guardian_name} — Linked Students`,
         wide: true,
         body: `
-          <div class="form-row cols-3">
+          <div class="form-row cols-2">
             <div class="form-group"><label>Month</label>
-              <select id="g-month">${[1,2,3,4,5,6,7,8,9,10,11,12].map((m) => `<option value="${m}" ${m === new Date().getMonth()+1 ? 'selected' : ''}>${Utils.monthName(m)}</option>`).join('')}</select></div>
-            <div class="form-group"><label>Year</label>
-              <input id="g-year" type="number" value="${new Date().getFullYear()}" /></div>
+              <select id="g-month">${Utils.monthOptions(allSessions)}</select></div>
             <div class="form-group"><label>Due Date</label>
               <input id="g-due" type="date" value="${Utils.today()}" /></div>
           </div>
@@ -472,8 +482,7 @@ Pages.guardians = {
           return;
         }
 
-        const month = Number(modal.el.querySelector('#g-month').value);
-        const year = Number(modal.el.querySelector('#g-year').value);
+        const { month, year } = Utils.parseYM(modal.el.querySelector('#g-month').value);
         if (!month || !year) {
           Utils.toast('Please choose month and year', 'error');
           return;

@@ -22,6 +22,35 @@ const Utils = (() => {
       'July', 'August', 'September', 'October', 'November', 'December'][Number(m)] || m;
   }
 
+  // Single "Month Year" dropdown limited to the session's start..end months.
+  // `sessions` may be one session object or an array (range = earliest start .. latest end).
+  // Option value is "YYYY-MM"; use parseYM() to get { month, year } back.
+  function monthOptions(sessions, selected) {
+    const list = (Array.isArray(sessions) ? sessions : [sessions]).filter((s) => s && s.start_date && s.end_date);
+    if (!list.length) return '<option value="">No session</option>';
+    const toIdx = (d) => Number(d.slice(0, 4)) * 12 + (Number(d.slice(5, 7)) - 1);
+    const first = Math.min(...list.map((s) => toIdx(s.start_date)));
+    const last = Math.max(...list.map((s) => toIdx(s.end_date)));
+    const n = new Date();
+    const nowIdx = n.getFullYear() * 12 + n.getMonth();
+    const wanted = selected && /^\d{4}-\d{2}$/.test(selected)
+      ? Number(selected.slice(0, 4)) * 12 + (Number(selected.slice(5, 7)) - 1)
+      : nowIdx;
+    const pick = Math.min(Math.max(wanted, first), last);
+    let html = '';
+    for (let i = first; i <= last; i++) {
+      const y = Math.floor(i / 12);
+      const m = (i % 12) + 1;
+      html += `<option value="${y}-${String(m).padStart(2, '0')}" ${i === pick ? 'selected' : ''}>${monthName(m)} ${y}</option>`;
+    }
+    return html;
+  }
+
+  function parseYM(value) {
+    const m = /^(\d{4})-(\d{2})$/.exec(value || '');
+    return m ? { year: Number(m[1]), month: Number(m[2]) } : { year: undefined, month: undefined };
+  }
+
   function statusBadge(status) {
     const map = {
       Active: 'badge-active',
@@ -112,7 +141,7 @@ const Utils = (() => {
   }
 
   return {
-    money, esc, today, monthName, statusBadge, api, toast, confirmDialog,
+    money, esc, today, monthName, monthOptions, parseYM, statusBadge, api, toast, confirmDialog,
     exportCsv, optionList, empty, table
   };
 })();
