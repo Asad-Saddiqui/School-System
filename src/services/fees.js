@@ -287,14 +287,21 @@ function previewAssignment(data) {
         JOIN fee_assignments fa ON fa.id = ai.fee_assignment_id
         WHERE ai.student_id = st.id AND fa.class_id = ?
         ORDER BY fa.effective_date DESC, fa.id DESC LIMIT 1
-      ) AS previous_effective_date
+      ) AS previous_effective_date,
+      (
+        SELECT pfs.name FROM fee_assignment_items ai
+        JOIN fee_assignments fa ON fa.id = ai.fee_assignment_id
+        JOIN fee_structures pfs ON pfs.id = fa.fee_structure_id
+        WHERE ai.student_id = st.id AND fa.class_id = ?
+        ORDER BY fa.effective_date DESC, fa.id DESC LIMIT 1
+      ) AS previous_structure_name
     FROM student_enrollments e
     JOIN students st ON st.id = e.student_id
     LEFT JOIN student_guardians sg ON sg.student_id = st.id
     LEFT JOIN guardians g ON g.id = sg.guardian_id
     WHERE e.session_id = ? AND e.class_id = ? AND e.status = 'Active' AND st.status = 'Active'
     ORDER BY st.student_name
-  `).all(class_id, class_id, session_id, class_id);
+  `).all(class_id, class_id, class_id, session_id, class_id);
 
   let totalDiscounts = 0;
   let totalNet = 0;
@@ -324,6 +331,7 @@ function previewAssignment(data) {
 
   return {
     students_found: students.length,
+    assigned_count: students.length - newStudentsCount,
     unassigned_count: newStudentsCount,
     gross_fee_per_student: gross,
     total_gross: roundMoney(gross * students.length),

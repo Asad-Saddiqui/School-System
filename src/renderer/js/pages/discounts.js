@@ -1,49 +1,254 @@
+const ChallanUi = {
+  stateBadge(item) {
+    if (item.challan_state === 'ready') return `<span class="badge badge-info">Ready</span>`;
+    if (item.challan_state === 'no_assignment') return `<span class="badge badge-warning">No Fee Assigned</span>`;
+    if (item.challan_state === 'cancelled') return Utils.statusBadge('Cancelled');
+    return Utils.statusBadge(item.voucher?.status || item.status || 'Unpaid');
+  },
+
+  async openVoucherModal(voucherId, onChanged) {
+    try {
+      const v = await Utils.api(window.api.vouchers.get, voucherId);
+      if (!v) return Utils.toast('Voucher not found', 'error');
+      const items = v.items || [];
+      const payments = v.payments || [];
+      const canCancel = v.status !== 'Cancelled' && Number(v.paid_amount || 0) === 0;
+
+      const modal = Components.openModal({
+        title: `Challan Details — ${v.voucher_number}`,
+        wide: true,
+        body: `
+          <div class="preview-hero">
+            <div class="preview-hero-main">
+              <h3>${Utils.esc(v.student_name)}</h3>
+              <div class="preview-hero-meta">${Utils.esc([v.student_code, v.class_name, v.session_name, `${Utils.monthName(v.fee_month)} ${v.fee_year}`].filter(Boolean).join(' • '))}</div>
+            </div>
+            <div class="preview-hero-meta">
+              ${Utils.statusBadge(v.status)}
+              <span class="card-note" style="margin:0">Due: ${Utils.esc(v.due_date)}</span>
+            </div>
+          </div>
+
+          <div class="stat-grid" style="margin-top:14px">
+            <div class="stat-card"><div class="label">Total Payable</div><div class="value">${Utils.money(v.total_payable)}</div></div>
+            <div class="stat-card success"><div class="label">Paid Amount</div><div class="value">${Utils.money(v.paid_amount)}</div></div>
+            <div class="stat-card ${Number(v.remaining_balance) > 0 ? 'danger' : 'success'}"><div class="label">Remaining Balance</div><div class="value">${Utils.money(v.remaining_balance)}</div></div>
+            <div class="stat-card info"><div class="label">Prev. Balance</div><div class="value">${Utils.money(v.previous_balance || 0)}</div></div>
+          </div>
+
+          <div class="preview-card" style="margin-bottom:14px">
+            <h5>Voucher Summary</h5>
+            <div class="preview-kv">
+              <span class="preview-k">Voucher #</span><span class="preview-v"><strong>${Utils.esc(v.voucher_number)}</strong></span>
+              <span class="preview-k">Father Name</span><span class="preview-v">${Utils.esc(v.father_name || '—')}</span>
+              <span class="preview-k">Current Fee</span><span class="preview-v">${Utils.money(v.current_fee)} (Discount: ${Utils.money(v.discount || 0)})</span>
+              <span class="preview-k">Due Date</span><span class="preview-v">${Utils.esc(v.due_date)}</span>
+            </div>
+          </div>
+
+          <div class="section-title">Fee Components</div>
+          ${items.length ? Utils.table([
+          { key: 'component_name', label: 'Component' },
+          { key: 'frequency', label: 'Frequency' },
+          { key: 'amount', label: 'Amount', num: true, render: (r) => Utils.money(r.amount) }
+        ], items) : Utils.empty('No fee item breakdown saved.')}
+
+          <div class="section-title" style="margin-top:14px">Payments Recorded (${payments.length})</div>
+          ${payments.length ? Utils.table([
+          { key: 'payment_date', label: 'Date' },
+          { key: 'payment_method', label: 'Method' },
+          { key: 'amount', label: 'Amount', num: true, render: (r) => Utils.money(r.amount) },
+          { key: 'reference_number', label: 'Reference' },
+          { key: 'collected_by_name', label: 'Collected By' }
+        ], payments) : Utils.empty('No payments recorded for this challan yet.')}
+        `,
+        footer: `
+          ${canCancel ? `<button class="btn btn-danger" id="vm-cancel-v">Cancel Voucher</button>` : ''}
+          <button class="btn btn-secondary" id="vm-print">Print Challan</button>
+          <button class="btn btn-primary" id="vm-close">Close</button>
+        `
+      });
+
+      modal.el.querySelector('#vm-close').onclick = modal.close;
+      modal.el.querySelector('#vm-print').onclick = async () => {
+        try { await Challan.printByVoucherId(voucherId); }
+        catch (e) { Utils.toast(e.message, 'error'); }
+      };
+      const cancelBtn = modal.el.querySelector('#vm-cancel-v');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          modal.close();
+          ChallanUi.openCancelModal(v, onChanged);
+        };
+      }
+    } catch (e) { Utils.toast(e.message, 'error'); }
+  },
+
+  openCancelModal(voucher, onCancelled) {
+    const modal = Components.openModal({
+      title: `Cancel Challan — ${voucher.voucher_number}`,
+      body: `
+        <div class="alert alert-warning">
+          <strong>Confirm cancellation</strong>
+          <p style="margin:6px 0 0">Cancel voucher <strong>${Utils.esc(voucher.voucher_number)}</strong> for <strong>${Utils.esc(voucher.student_name)}</strong> (${Utils.monthName(voucher.fee_month)} ${voucher.fee_year})? Remaining balance will be set to Rs. 0.00.</p>
+        </div>
+      `,
+      footer: `
+        <button class="btn btn-secondary" id="vc-back">Keep Voucher</button>
+        <button class="btn btn-danger" id="vc-confirm">Cancel Voucher</button>
+      `
+    });
+    modal.el.querySelector('#vc-back').onclick = modal.close;
+    modal.el.querySelector('#vc-confirm').onclick = async () => {
+      const btn = modal.el.querySelector('#vc-confirm');
+      btn.disabled = true;
+      try {
+        await Utils.api(window.api.vouchers.cancel, voucher.id);
+        Utils.toast(`Cancelled challan ${voucher.voucher_number}`);
+        modal.close();
+        if (onCancelled) await onCancelled();
+      } catch (e) {
+        Utils.toast(e.message, 'error');
+        btn.disabled = false;
+      }
+    };
+  },
+
+  openSingleGenerateModal({ row, payload, sessionName, className, monthLabel, onGenerated }) {
+    const modal = Components.openModal({
+      title: `Generate Challan — ${row.student_name}`,
+      wide: true,
+      body: `
+        <div class="preview-hero">
+          <div class="preview-hero-main">
+            <h3>${Utils.esc(row.student_name)}</h3>
+            <div class="preview-hero-meta">${Utils.esc([row.student_code, className, sessionName, monthLabel].filter(Boolean).join(' • '))}</div>
+          </div>
+          <div><span class="badge badge-info">Ready to Generate</span></div>
+        </div>
+
+        <div class="stat-grid" style="margin-top:14px">
+          <div class="stat-card"><div class="label">Current Month Fee</div><div class="value">${Utils.money(row.current_fee)}</div></div>
+          <div class="stat-card warning"><div class="label">Discount</div><div class="value">${Utils.money(row.discount)}</div></div>
+          <div class="stat-card info"><div class="label">Prev. Balance</div><div class="value">${Utils.money(row.previous_balance)}</div></div>
+          <div class="stat-card danger"><div class="label">Total Payable</div><div class="value">${Utils.money(row.total_payable)}</div></div>
+        </div>
+
+        <div class="preview-card">
+          <h5>Challan Details</h5>
+          <div class="preview-kv">
+            <span class="preview-k">Student</span><span class="preview-v">${Utils.esc(row.student_name)} (${Utils.esc(row.student_code)})</span>
+            <span class="preview-k">Father Name</span><span class="preview-v">${Utils.esc(row.father_name || '—')}</span>
+            <span class="preview-k">Fee Month</span><span class="preview-v"><strong>${Utils.esc(monthLabel)}</strong></span>
+            <span class="preview-k">Due Date</span><span class="preview-v"><strong>${Utils.esc(payload.due_date)}</strong></span>
+            <span class="preview-k">Fee Rate Date</span><span class="preview-v">${Utils.esc(row.effective_date || '—')}</span>
+          </div>
+        </div>
+      `,
+      footer: `
+        <button class="btn btn-secondary" id="sg-cancel">Cancel</button>
+        <button class="btn btn-secondary" id="sg-gen-only">Generate Only</button>
+        <button class="btn btn-primary" id="sg-gen-print">Generate &amp; Print Challan</button>
+      `
+    });
+
+    const runGenerate = async (andPrint) => {
+      const b1 = modal.el.querySelector('#sg-gen-only');
+      const b2 = modal.el.querySelector('#sg-gen-print');
+      b1.disabled = true;
+      b2.disabled = true;
+      try {
+        const res = await Utils.api(window.api.vouchers.generate, {
+          ...payload,
+          student_ids: [row.id]
+        });
+        Utils.toast(`Challan generated for ${row.student_name}`);
+        modal.close();
+        if (onGenerated) await onGenerated();
+        if (andPrint && res.ids?.length) {
+          await Challan.printByVoucherId(res.ids[0]);
+        }
+      } catch (e) {
+        Utils.toast(e.message, 'error');
+        b1.disabled = false;
+        b2.disabled = false;
+      }
+    };
+
+    modal.el.querySelector('#sg-cancel').onclick = modal.close;
+    modal.el.querySelector('#sg-gen-only').onclick = () => runGenerate(false);
+    modal.el.querySelector('#sg-gen-print').onclick = () => runGenerate(true);
+  }
+};
+
 Pages.vouchers = {
-  title: 'Monthly Vouchers',
+  title: 'Monthly Vouchers & Challans',
   async render(root) {
     const sessions = await Utils.api(window.api.sessions.list);
-    const now = new Date();
+    const activeSession = await FeeUi.pickDefaultSession(sessions);
+
     root.innerHTML = `
       <div class="page-header">
-        <div><p>Generate monthly fee vouchers and auto-print student challans.</p></div>
+        <div><p>Select session, class, and month to generate student challans one by one, print, or cancel.</p></div>
       </div>
-      <div class="panel">
-        <div class="form-row cols-4">
+      <div class="panel assign-panel">
+        <div class="voucher-top-bar">
           <div class="form-group"><label>Session</label>
-            <select id="f-sid">${Utils.optionList(sessions, 'id', 'session_name')}</select></div>
-          <div class="form-group"><label>Class</label>
+            <select id="f-sid">${Utils.optionList(sessions, 'id', 'session_name', activeSession?.id)}</select></div>
+          <div class="form-group"><label>Class / Grade</label>
             <select id="f-cid"></select></div>
           <div class="form-group"><label>Month</label>
-            <select id="f-month"></select></div>
+            <div style="display:flex;gap:4px;align-items:center">
+              <button type="button" class="btn btn-secondary" id="m-prev" title="Previous Month" style="padding:0 10px">&#8249;</button>
+              <div style="flex:1;min-width:0"><select id="f-month"></select></div>
+              <button type="button" class="btn btn-secondary" id="m-next" title="Next Month" style="padding:0 10px">&#8250;</button>
+            </div>
+          </div>
           <div class="form-group"><label>Due Date</label>
             <input id="f-due" type="date" value="${Utils.today()}" /></div>
-        </div>
-        <div class="btn-group">
-          <button class="btn btn-secondary" id="btn-preview">Preview</button>
-          <button class="btn btn-primary" id="btn-gen" disabled>Generate Vouchers</button>
-          <button class="btn btn-secondary" id="btn-gen-challans">Generate Active Challans</button>
           <button class="btn btn-secondary" id="btn-print-all">Print Challans</button>
         </div>
       </div>
-      <div id="preview"></div>
-      <div class="section-title" style="margin-top:20px">Recent Vouchers</div>
-      <div id="list"></div>
+      <div id="voucher-stats"></div>
+      <div id="voucher-list"></div>
     `;
 
     const sid = document.getElementById('f-sid');
     const cid = document.getElementById('f-cid');
-    const refreshCls = async () => {
-      const cls = await Utils.api(window.api.classes.list, { session_id: sid.value });
-      cid.innerHTML = Utils.optionList(cls, 'id', 'class_name');
-    };
-    await refreshCls();
-
     const monthSel = document.getElementById('f-month');
+    const mPrev = document.getElementById('m-prev');
+    const mNext = document.getElementById('m-next');
+    const dueEl = document.getElementById('f-due');
+    const statsEl = document.getElementById('voucher-stats');
+    const listEl = document.getElementById('voucher-list');
+
+    let currentPreview = null;
+    let currentAllList = null;
+    let loadSeq = 0;
+
+    const refreshCls = async () => {
+      if (!sid.value) {
+        cid.innerHTML = '<option value="">All Classes</option>';
+        return;
+      }
+      const cls = await Utils.api(window.api.classes.list, { session_id: sid.value });
+      const activeCls = cls.filter((c) => !c.status || c.status === 'Active');
+      cid.innerHTML = `${Utils.optionList(activeCls, 'id', 'class_name')}<option value="">All Classes (View Only)</option>`;
+    };
+
+    const updateMonthNavButtons = () => {
+      const idx = monthSel.selectedIndex;
+      const total = monthSel.options.length;
+      mPrev.disabled = idx <= 0 || total === 0;
+      mNext.disabled = idx < 0 || idx >= total - 1;
+    };
+
     const refreshMonths = () => {
       const s = sessions.find((x) => String(x.id) === String(sid.value));
       monthSel.innerHTML = Utils.monthOptions(s, monthSel.value);
+      updateMonthNavButtons();
     };
-    refreshMonths();
+
     const ym = () => Utils.parseYM(monthSel.value);
 
     const payload = () => ({
@@ -51,120 +256,358 @@ Pages.vouchers = {
       class_id: Number(cid.value),
       month: ym().month,
       year: ym().year,
-      due_date: document.getElementById('f-due').value
+      due_date: dueEl.value || Utils.today()
     });
 
-    document.getElementById('btn-preview').onclick = async () => {
-      try {
-        const p = await Utils.api(window.api.vouchers.previewGenerate, payload());
-        document.getElementById('preview').innerHTML = `
-          <div class="stat-grid">
-            <div class="stat-card"><div class="label">Total Students</div><div class="value">${p.total_students}</div></div>
-            <div class="stat-card info"><div class="label">Already Generated</div><div class="value">${p.already_generated}</div></div>
-            <div class="stat-card"><div class="label">New Vouchers</div><div class="value">${p.new_vouchers}</div></div>
-            <div class="stat-card"><div class="label">Total Amount</div><div class="value">${Utils.money(p.total_amount)}</div></div>
-            <div class="stat-card warning"><div class="label">Total Discount</div><div class="value">${Utils.money(p.total_discount)}</div></div>
-            <div class="stat-card danger"><div class="label">Total Outstanding</div><div class="value">${Utils.money(p.total_outstanding)}</div></div>
+    const goToAssignMissing = () => {
+      FeeUi.pendingTarget = { session_id: Number(sid.value), class_id: Number(cid.value) };
+      App.navigate('fees', 'fee-assignment');
+    };
+
+    const renderAllClassesView = () => {
+      const rows = currentAllList || [];
+      const activeRows = rows.filter((r) => r.status !== 'Cancelled');
+      const totalPayable = activeRows.reduce((s, r) => s + Number(r.total_payable || 0), 0);
+      const totalPaid = activeRows.reduce((s, r) => s + Number(r.paid_amount || 0), 0);
+      const totalBal = activeRows.reduce((s, r) => s + Number(r.remaining_balance || 0), 0);
+
+      statsEl.innerHTML = `
+        <div class="stat-grid dash-student-grid">
+          <div class="stat-card"><div class="label">Active Challans</div><div class="value">${activeRows.length}</div><div class="card-note">All classes · ${Utils.esc(monthSel.options[monthSel.selectedIndex]?.text || '')}</div></div>
+          <div class="stat-card info"><div class="label">Total Billed</div><div class="value">${Utils.money(totalPayable)}</div><div class="card-note">Current + previous balance</div></div>
+          <div class="stat-card success"><div class="label">Collected</div><div class="value">${Utils.money(totalPaid)}</div><div class="card-note">Recorded payments</div></div>
+          <div class="stat-card ${totalBal > 0 ? 'danger' : 'success'}"><div class="label">Remaining</div><div class="value">${Utils.money(totalBal)}</div><div class="card-note">Select a class to generate new</div></div>
+        </div>
+      `;
+
+        listEl.innerHTML = rows.length ? `<div class="students-table-wrap">${Utils.table([
+          { key: 'voucher_number', label: 'Voucher #', render: (r) => `<span class="code-pill">${Utils.esc(r.voucher_number)}</span>` },
+          { key: 'student_name', label: 'Student', render: (r) => FeeUi.stackedCell(r.student_name, [r.student_code, r.father_name].filter(Boolean).join(' • ')) },
+          { key: 'class_name', label: 'Class' },
+          { key: 'total_payable', label: 'Payable', num: true, render: (r) => Utils.money(r.total_payable) },
+          { key: 'paid_amount', label: 'Paid', num: true, render: (r) => Utils.money(r.paid_amount) },
+          { key: 'remaining_balance', label: 'Balance', num: true, render: (r) => `<strong>${Utils.money(r.remaining_balance)}</strong>` },
+          { key: 'status', label: 'Status', render: (r) => Utils.statusBadge(r.status) }
+      ], rows, (r) => {
+        const canCancel = r.status !== 'Cancelled' && Number(r.paid_amount || 0) === 0;
+        return `<div class="table-actions">
+          <button class="btn btn-secondary btn-sm" data-view-v="${r.id}">View</button>
+          ${r.status !== 'Cancelled' ? `<button class="btn btn-ghost btn-sm" data-challan="${r.id}">Print</button>` : ''}
+          ${canCancel ? `<button class="btn btn-danger btn-sm" data-cancel-v="${r.id}">Cancel</button>` : ''}
+        </div>`;
+    })
+  }</div> ` : Utils.empty('No challans found for this selection.');
+
+      bindRowActions(rows);
+    };
+
+    const renderClassView = () => {
+      const p = currentPreview;
+      if (!p) {
+        statsEl.innerHTML = '';
+        listEl.innerHTML = Utils.empty('Select a session, class, and month.');
+        return;
+      }
+
+      const monthText = monthSel.options[monthSel.selectedIndex]?.text || '';
+
+      statsEl.innerHTML = `
+  < div class="stat-grid dash-student-grid" >
+          <div class="stat-card">
+            <div class="label">Active Students</div>
+            <div class="value">${p.total_students}</div>
+            <div class="card-note">${p.already_generated} Generated · ${p.new_vouchers} Ready</div>
           </div>
-          ${Utils.table([
-            { key: 'student_code', label: 'ID' },
-            { key: 'student_name', label: 'Name' },
-            { key: 'current_fee', label: 'Current Fee', num: true, render: (r) => Utils.money(r.current_fee) },
-            { key: 'discount', label: 'Discount', num: true, render: (r) => Utils.money(r.discount) },
-            { key: 'previous_balance', label: 'Prev. Bal.', num: true, render: (r) => Utils.money(r.previous_balance) },
-            { key: 'total_payable', label: 'Payable', num: true, render: (r) => Utils.money(r.total_payable) }
-          ], p.rows)}
-        `;
-        document.getElementById('btn-gen').disabled = p.new_vouchers === 0;
-      } catch (e) { Utils.toast(e.message, 'error'); }
-    };
+          <div class="stat-card ${p.missing_assignment > 0 ? 'warning' : 'info'}">
+            <div class="label">Ready to Generate</div>
+            <div class="value">${p.new_vouchers}</div>
+            <div class="card-note">${p.missing_assignment > 0 ? `${p.missing_assignment} missing fee assignment` : `Est. Payable: ${Utils.money(p.total_outstanding)}`}</div>
+          </div>
+          <div class="stat-card success">
+            <div class="label">Collected (${Utils.esc(monthText)})</div>
+            <div class="value">${Utils.money(p.generated_paid || 0)}</div>
+            <div class="card-note">Out of ${Utils.money(p.generated_total || 0)} generated</div>
+          </div>
+          <div class="stat-card ${(p.generated_outstanding || 0) > 0 ? 'danger' : 'success'}">
+            <div class="label">Remaining Balance</div>
+            <div class="value">${Utils.money(p.generated_outstanding || 0)}</div>
+            <div class="card-note">${p.already_generated} active challan${p.already_generated === 1 ? '' : 's'}</div>
+          </div>
+        </div >
+  ${
+    p.missing_assignment > 0 ? `<div class="alert alert-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
+          <div><strong>${p.missing_assignment} active student${p.missing_assignment === 1 ? ' does' : 's do'} not have a Fee Assignment yet.</strong> Assign their fee before generating their challan.</div>
+          <button class="btn btn-primary btn-sm" id="btn-assign-missing">Assign Missing Fees</button>
+        </div>` : ''
+}
+`;
 
-    const generateAndOfferPrint = async (p, toastLabel, printPrompt) => {
-      const res = await Utils.api(window.api.vouchers.generate, p);
-      Utils.toast(`${toastLabel} ${res.count}`);
-      document.getElementById('btn-gen').disabled = true;
-      await loadList();
-      if (res.count > 0 && Utils.confirmDialog(printPrompt)) {
-        await Challan.printBatch({
-          session_id: p.session_id,
-          class_id: p.class_id,
-          month: p.month,
-          year: p.year
-        });
-      }
-    };
+      const assignMissingBtn = document.getElementById('btn-assign-missing');
+      if (assignMissingBtn) assignMissingBtn.onclick = goToAssignMissing;
 
-    document.getElementById('btn-gen').onclick = async () => {
-      if (!Utils.confirmDialog('Generate vouchers for the previewed students?')) return;
-      try {
-        await generateAndOfferPrint(payload(), 'Generated vouchers:', 'Print fee challans now?');
-      } catch (e) { Utils.toast(e.message, 'error'); }
-    };
+      const allStudents = p.all_students || [];
 
-    document.getElementById('btn-gen-challans').onclick = async () => {
-      const p = payload();
-      if (!p.session_id || !p.class_id) {
-        Utils.toast('Please select a session and class before generating challans', 'error');
-        return;
-      }
-      if (!p.due_date || !p.month || !p.year) {
-        Utils.toast('Please select month, year and due date', 'error');
-        return;
-      }
-      try {
-        const preview = await Utils.api(window.api.vouchers.previewGenerate, p);
-        if (preview.new_vouchers === 0) {
-          Utils.toast('No active student challans are due for this selection', 'warning');
-          return;
+    listEl.innerHTML = allStudents.length ? `<div class="students-table-wrap">${Utils.table([
+      {
+        key: 'voucher_number',
+        label: 'Challan #',
+        render: (r) => r.voucher?.voucher_number
+          ? `<span class="code-pill">${Utils.esc(r.voucher.voucher_number)}</span>`
+          : `<span class="muted">—</span>`
+      },
+      {
+        key: 'student_name',
+        label: 'Student',
+        render: (r) => FeeUi.stackedCell(r.student_name, [r.student_code, r.father_name ? `Father: ${r.father_name}` : ''].filter(Boolean).join(' • '))
+      },
+      {
+        key: 'current_fee',
+        label: 'Month Fee',
+        num: true,
+        render: (r) => {
+          if (r.challan_state === 'no_assignment') return '<span class="muted">Not assigned</span>';
+          const fee = r.voucher ? r.voucher.current_fee : r.current_fee;
+          const disc = r.voucher ? r.voucher.discount : r.discount;
+          return FeeUi.stackedCell(Utils.money(fee || 0), Number(disc || 0) > 0 ? `Disc: -${Utils.money(disc)}` : 'Net monthly');
         }
-        if (!Utils.confirmDialog(`Generate ${preview.new_vouchers} challans for active students in ${Utils.monthName(p.month)} ${p.year}?`)) {
-          return;
+      },
+      {
+        key: 'previous_balance',
+        label: 'Prev. Bal.',
+        num: true,
+        render: (r) => r.challan_state === 'no_assignment'
+          ? '<span class="muted">—</span>'
+          : Utils.money(r.voucher ? r.voucher.previous_balance : r.previous_balance)
+      },
+      {
+        key: 'total_payable',
+        label: 'Payable / Paid',
+        num: true,
+        render: (r) => {
+          if (r.challan_state === 'no_assignment') return '<span class="muted">—</span>';
+          if (r.voucher) {
+            return FeeUi.stackedCell(
+              Utils.money(r.voucher.total_payable),
+              `Paid: ${Utils.money(r.voucher.paid_amount)} • Bal: ${Utils.money(r.voucher.remaining_balance)}`
+            );
+          }
+          return `<strong>${Utils.money(r.total_payable || 0)}</strong>`;
         }
-        await generateAndOfferPrint(p, 'Generated challans:', 'Print these challans now?');
-      } catch (e) { Utils.toast(e.message, 'error'); }
+      },
+      {
+        key: 'status',
+        label: 'Status',
+        render: (r) => ChallanUi.stateBadge(r)
+      }
+      ], allStudents, (r) => {
+    if (r.challan_state === 'ready') {
+      return `<button class="btn btn-primary btn-sm" data-gen-one="${r.id}">Generate Challan</button>`;
+    }
+    if (r.challan_state === 'no_assignment') {
+      return `<button class="btn btn-secondary btn-sm" data-go-assign="${r.id}">Assign Fee</button>`;
+    }
+    if (r.challan_state === 'cancelled') {
+      return `<button class="btn btn-secondary btn-sm" data-view-v="${r.voucher.id}">View</button>`;
+    }
+    const v = r.voucher;
+    const canCancel = Number(v.paid_amount || 0) === 0;
+    return `<div class="table-actions">
+          <button class="btn btn-ghost btn-sm" data-challan="${v.id}">Print</button>
+          <button class="btn btn-secondary btn-sm" data-view-v="${v.id}">View</button>
+          ${canCancel ? `<button class="btn btn-danger btn-sm" data-cancel-v="${v.id}">Cancel</button>` : ''}
+        </div>`;
+      })}</div>` : Utils.empty('No active students found in this class.');
+
+bindRowActions(allStudents.map((s) => s.voucher).filter(Boolean), allStudents);
     };
 
-    document.getElementById('btn-print-all').onclick = async () => {
-      try {
-        await Challan.printBatch({
-          session_id: Number(sid.value) || undefined,
-          class_id: Number(cid.value) || undefined,
-          month: ym().month,
-          year: ym().year
-        });
-      } catch (e) { Utils.toast(e.message, 'error'); }
+const bindRowActions = (vouchersList, allStudents = []) => {
+  listEl.querySelectorAll('[data-view-v]').forEach((b) => {
+    b.onclick = () => ChallanUi.openVoucherModal(Number(b.dataset.viewV), loadOverview);
+  });
+  listEl.querySelectorAll('[data-challan]').forEach((b) => {
+    b.onclick = async () => {
+      try { await Challan.printByVoucherId(Number(b.dataset.challan)); }
+      catch (e) { Utils.toast(e.message, 'error'); }
     };
+  });
+  listEl.querySelectorAll('[data-cancel-v]').forEach((b) => {
+    b.onclick = () => {
+      const v = vouchersList.find((x) => Number(x.id) === Number(b.dataset.cancelV));
+      if (v) ChallanUi.openCancelModal(v, loadOverview);
+    };
+  });
+  listEl.querySelectorAll('[data-gen-one]').forEach((b) => {
+    b.onclick = () => {
+      const row = allStudents.find((s) => Number(s.id) === Number(b.dataset.genOne));
+      if (!row) return;
+      ChallanUi.openSingleGenerateModal({
+        row,
+        payload: payload(),
+        sessionName: sid.options[sid.selectedIndex]?.text || '',
+        className: cid.options[cid.selectedIndex]?.text || '',
+        monthLabel: monthSel.options[monthSel.selectedIndex]?.text || '',
+        onGenerated: loadOverview
+      });
+    };
+  });
+  listEl.querySelectorAll('[data-go-assign]').forEach((b) => {
+    b.onclick = goToAssignMissing;
+  });
+};
 
-    const loadList = async () => {
+const hydrateFallbackPreview = async (p, req) => {
+  const [existingVouchers, activeEnrollments] = await Promise.all([
+    Utils.api(window.api.vouchers.list, {
+      session_id: req.session_id,
+      class_id: req.class_id,
+      month: req.month,
+      year: req.year
+    }),
+    Utils.api(window.api.enrollments.list, {
+      session_id: req.session_id,
+      class_id: req.class_id,
+      status: 'Active'
+    })
+  ]);
+
+  const readyByStudent = new Map((p.rows || []).map((r) => [Number(r.id), r]));
+  const voucherByStudent = new Map();
+  for (const v of existingVouchers) {
+    if (!voucherByStudent.has(Number(v.student_id)) || v.status !== 'Cancelled') {
+      voucherByStudent.set(Number(v.student_id), v);
+    }
+  }
+
+  const allStudents = [];
+  const seen = new Set();
+  let generatedTotal = 0;
+  let generatedPaid = 0;
+  let generatedOutstanding = 0;
+  let missingAssignment = 0;
+  let cancelledCount = 0;
+
+  const pushVoucherRow = (base, v) => {
+    if (v.status === 'Cancelled') {
+      cancelledCount += 1;
+      allStudents.push({ ...base, challan_state: 'cancelled', voucher: v });
+      return;
+    }
+    generatedTotal += Number(v.total_payable || 0);
+    generatedPaid += Number(v.paid_amount || 0);
+    generatedOutstanding += Number(v.remaining_balance || 0);
+    allStudents.push({ ...base, challan_state: 'generated', voucher: v });
+  };
+
+  for (const e of activeEnrollments) {
+    const sidNum = Number(e.student_id);
+    seen.add(sidNum);
+    const base = {
+      id: sidNum,
+      student_code: e.student_code,
+      student_name: e.student_name,
+      father_name: e.father_name,
+      guardian_name: e.guardian_name
+    };
+    const existing = voucherByStudent.get(sidNum);
+    if (existing) pushVoucherRow(base, existing);
+    else if (readyByStudent.has(sidNum)) allStudents.push({ ...readyByStudent.get(sidNum), challan_state: 'ready' });
+    else {
+      missingAssignment += 1;
+      allStudents.push({ ...base, challan_state: 'no_assignment' });
+    }
+  }
+
+  for (const v of existingVouchers) {
+    const sidNum = Number(v.student_id);
+    if (seen.has(sidNum)) continue;
+    seen.add(sidNum);
+    pushVoucherRow({ id: sidNum, student_code: v.student_code, student_name: v.student_name, father_name: v.father_name }, v);
+  }
+
+  return {
+    ...p,
+    missing_assignment: missingAssignment,
+    cancelled_count: cancelledCount,
+    generated_total: generatedTotal,
+    generated_paid: generatedPaid,
+    generated_outstanding: generatedOutstanding,
+    all_students: allStudents
+  };
+};
+
+const loadOverview = async () => {
+  const seq = ++loadSeq;
+  updateMonthNavButtons();
+  const m = ym();
+  if (!sid.value || !m.month || !m.year) {
+    currentPreview = null;
+    currentAllList = [];
+    renderAllClassesView();
+    return;
+  }
+  listEl.innerHTML = '<div class="loading-state">Loading…</div>';
+  try {
+    if (!cid.value) {
+      currentPreview = null;
       const rows = await Utils.api(window.api.vouchers.list, {
-        session_id: Number(sid.value) || undefined,
-        class_id: Number(cid.value) || undefined,
-        month: ym().month,
-        year: ym().year
+        session_id: Number(sid.value),
+        month: m.month,
+        year: m.year
       });
-      document.getElementById('list').innerHTML = Utils.table([
-        { key: 'voucher_number', label: 'Voucher #' },
-        { key: 'student_name', label: 'Student' },
-        { key: 'class_name', label: 'Class' },
-        { key: 'fee_month', label: 'Month', render: (r) => `${Utils.monthName(r.fee_month)} ${r.fee_year}` },
-        { key: 'total_payable', label: 'Payable', num: true, render: (r) => Utils.money(r.total_payable) },
-        { key: 'paid_amount', label: 'Paid', num: true, render: (r) => Utils.money(r.paid_amount) },
-        { key: 'remaining_balance', label: 'Balance', num: true, render: (r) => Utils.money(r.remaining_balance) },
-        { key: 'status', label: 'Status', render: (r) => Utils.statusBadge(r.status) }
-      ], rows.slice(0, 50), (r) =>
-        `<button class="btn btn-ghost btn-sm" data-challan="${r.id}">Print Challan</button>`
-      );
-      root.querySelectorAll('[data-challan]').forEach((b) => {
-        b.onclick = async () => {
-          try { await Challan.printByVoucherId(Number(b.dataset.challan)); }
-          catch (e) { Utils.toast(e.message, 'error'); }
-        };
-      });
-    };
-    sid.addEventListener('change', async () => { await refreshCls(); refreshMonths(); await loadList(); });
-    cid.addEventListener('change', loadList);
-    monthSel.addEventListener('change', loadList);
-    await loadList();
+      if (seq !== loadSeq) return;
+      currentAllList = rows;
+      renderAllClassesView();
+    } else {
+      currentAllList = null;
+      const req = payload();
+      let preview = await Utils.api(window.api.vouchers.previewGenerate, req);
+      if (!Array.isArray(preview.all_students)) {
+        preview = await hydrateFallbackPreview(preview, req);
+      }
+      if (seq !== loadSeq) return;
+      currentPreview = preview;
+      renderClassView();
+    }
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    listEl.innerHTML = `<div class="error-state">${Utils.esc(e.message)}</div>`;
+    Utils.toast(e.message, 'error');
+  }
+};
+
+document.getElementById('btn-print-all').onclick = async () => {
+  try {
+    await Challan.printBatch({
+      session_id: Number(sid.value) || undefined,
+      class_id: Number(cid.value) || undefined,
+      month: ym().month,
+      year: ym().year
+    });
+  } catch (e) { Utils.toast(e.message, 'error'); }
+};
+
+const stepMonth = (delta) => {
+  const next = monthSel.selectedIndex + delta;
+  if (next < 0 || next >= monthSel.options.length) return;
+  monthSel.selectedIndex = next;
+  monthSel.dispatchEvent(new Event('change', { bubbles: true }));
+};
+
+mPrev.onclick = () => stepMonth(-1);
+mNext.onclick = () => stepMonth(1);
+
+sid.addEventListener('change', async () => {
+  await refreshCls();
+  refreshMonths();
+  await loadOverview();
+});
+cid.addEventListener('change', loadOverview);
+monthSel.addEventListener('change', loadOverview);
+
+await refreshCls();
+refreshMonths();
+await loadOverview();
   }
 };
 
@@ -336,15 +779,15 @@ Pages.collection = {
           </div>
           <div class="section-title">Payment History</div>
           ${Utils.table([
-            { key: 'payment_date', label: 'Date' },
-            { key: 'payment_method', label: 'Method' },
-            { key: 'amount', label: 'Amount', num: true, render: (r) => Utils.money(r.amount) },
-            { key: 'reference_number', label: 'Reference' },
-            { key: 'collected_by_name', label: 'Collected By' },
-            { key: 'remarks', label: 'Remarks' }
-          ], v.payments, (r) => r.challan_image
-            ? `<button class="btn btn-ghost btn-sm" data-img="${Utils.esc(r.challan_image)}">View Image</button>`
-            : '')}
+          { key: 'payment_date', label: 'Date' },
+          { key: 'payment_method', label: 'Method' },
+          { key: 'amount', label: 'Amount', num: true, render: (r) => Utils.money(r.amount) },
+          { key: 'reference_number', label: 'Reference' },
+          { key: 'collected_by_name', label: 'Collected By' },
+          { key: 'remarks', label: 'Remarks' }
+        ], v.payments, (r) => r.challan_image
+          ? `<button class="btn btn-ghost btn-sm" data-img="${Utils.esc(r.challan_image)}">View Image</button>`
+          : '')}
         `,
         footer: `<button class="btn btn-secondary" id="f-challan">Print Challan</button>
                  <button class="btn btn-secondary" id="f-cancel">Cancel</button>

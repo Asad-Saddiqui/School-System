@@ -341,6 +341,88 @@ test('student delete and fee assignment delete preserve integrity and enforce RB
     assert.equal(st2Hist[1].status, 'Active');
     asUser('Administrator', 1, 'admin');
 
+    // Individual Fee Assignment + Unified Monthly Voucher / Challan state checks
+    const st4 = students.create({
+      student_name: 'Student Four',
+      father_name: 'Parent Four',
+      admission_date: '2027-04-01',
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      guardian: { guardian_name: 'Parent Four', phone: '03007776666' }
+    });
+    const fsNext = fees.createStructure({
+      name: 'G2 Standard',
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      effective_date: '2027-04-01',
+      components: [{ component_name: 'Tuition Fee', amount: 3000, frequency: 'Monthly' }]
+    });
+    fees.assignFees({
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      fee_structure_id: fsNext.id,
+      effective_date: '2027-04-01',
+      student_ids: [st2.id]
+    });
+    const nextFeePreview = fees.previewAssignment({
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      fee_structure_id: fsNext.id
+    });
+    assert.equal(nextFeePreview.assigned_count, 1);
+    assert.equal(nextFeePreview.unassigned_count, 1);
+    const pSt2Next = nextFeePreview.students.find((s) => s.id === st2.id);
+    assert.equal(pSt2Next.previous_structure_name, 'G2 Standard');
+
+    const vPrev1 = vouchers.previewGenerate({
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      month: 4,
+      year: 2027,
+      due_date: '2027-04-10'
+    });
+    assert.equal(vPrev1.total_students, 2);
+    assert.equal(vPrev1.new_vouchers, 1);
+    assert.equal(vPrev1.missing_assignment, 1);
+    assert.equal(vPrev1.all_students.find((s) => s.id === st2.id).challan_state, 'ready');
+    assert.equal(vPrev1.all_students.find((s) => s.id === st4.id).challan_state, 'no_assignment');
+
+    const vSingle = vouchers.generate({
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      month: 4,
+      year: 2027,
+      due_date: '2027-04-10',
+      student_ids: [st2.id]
+    });
+    assert.equal(vSingle.count, 1);
+
+    const vPrev2 = vouchers.previewGenerate({
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      month: 4,
+      year: 2027,
+      due_date: '2027-04-10'
+    });
+    assert.equal(vPrev2.already_generated, 1);
+    assert.equal(vPrev2.new_vouchers, 0);
+    assert.equal(vPrev2.generated_total, 3000);
+    assert.equal(vPrev2.generated_paid, 0);
+    assert.equal(vPrev2.generated_outstanding, 3000);
+    assert.equal(vPrev2.all_students.find((s) => s.id === st2.id).challan_state, 'generated');
+
+    vouchers.cancel(vSingle.ids[0]);
+    const vPrev3 = vouchers.previewGenerate({
+      session_id: sessNext.id,
+      class_id: clsNext.id,
+      month: 4,
+      year: 2027,
+      due_date: '2027-04-10'
+    });
+    assert.equal(vPrev3.cancelled_count, 1);
+    assert.equal(vPrev3.new_vouchers, 0);
+    assert.equal(vPrev3.all_students.find((s) => s.id === st2.id).challan_state, 'cancelled');
+
     // Audit records exist for deletions
     const delAudits = db.prepare(`SELECT module, record_id FROM audit_logs WHERE action = 'delete'`).all();
     assert.ok(delAudits.some((a) => a.module === 'fee_assignments' && Number(a.record_id) === asg2.id));

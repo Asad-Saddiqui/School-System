@@ -55,34 +55,74 @@ function previewGenerate(data) {
   }
 
   const db = getDb();
+  // Refresh overdue status for existing vouchers before building monthly overview
+  db.prepare(`
+    UPDATE fee_vouchers SET status = 'Overdue'
+    WHERE status IN ('Unpaid', 'Partially Paid')
+      AND remaining_balance > 0
+      AND date(due_date) < date('now')
+  `).run();
+
   const students = db.prepare(`
-    SELECT st.id, st.student_code, st.student_name, e.id AS enrollment_id
+    SELECT st.id, st.student_code, st.student_name, st.father_name, st.phone, e.id AS enrollment_id,
+      g.guardian_name
     FROM student_enrollments e
     JOIN students st ON st.id = e.student_id
+    LEFT JOIN student_guardians sg ON sg.student_id = st.id
+    LEFT JOIN guardians g ON g.id = sg.guardian_id
     WHERE e.session_id = ? AND e.class_id = ? AND e.status = 'Active' AND st.status = 'Active'
+    ORDER BY st.student_name
   `).all(session_id, class_id);
 
   let already = 0;
   let newCount = 0;
+  let missingAssignment = 0;
+  let cancelledCount = 0;
   let totalAmount = 0;
   let totalDiscount = 0;
   let totalOutstanding = 0;
+  let generatedTotal = 0;
+  let generatedPaid = 0;
+  let generatedOutstanding = 0;
   const previewRows = [];
+  const allStudents = [];
+  const seenStudentIds = new Set();
+
+  const recordExistingVoucher = (stBase, v) => {
+    if (v.status === 'Cancelled') {
+      cancelledCount++;
+      allStudents.push({ ...stBase, challan_state: 'cancelled', voucher: v });
+      return;
+    }
+    already++;
+    generatedTotal += Number(v.total_payable || 0);
+    generatedPaid += Number(v.paid_amount || 0);
+    generatedOutstanding += Number(v.remaining_balance || 0);
+    allStudents.push({ ...stBase, challan_state: 'generated', voucher: v });
+  };
 
   for (const st of students) {
-    const exists = db.prepare(`
-      SELECT id FROM fee_vouchers
-      WHERE student_id = ? AND fee_month = ? AND fee_year = ? AND session_id = ?
-        AND status != 'Cancelled'
+    seenStudentIds.add(Number(st.id));
+    const existing = db.prepare(`
+      SELECT v.*, c.class_name, s.session_name
+      FROM fee_vouchers v
+      JOIN classes c ON c.id = v.class_id
+      JOIN academic_sessions s ON s.id = v.session_id
+      WHERE v.student_id = ? AND v.fee_month = ? AND v.fee_year = ? AND v.session_id = ?
+      ORDER BY v.id DESC LIMIT 1
     `).get(st.id, month, year, session_id);
 
-    if (exists) {
-      already++;
+    if (existing) {
+      recordExistingVoucher(st, existing);
       continue;
     }
 
     const assignment = getLatestAssignmentItem(st.id, class_id);
-    if (!assignment) continue;
+    if (!assignment) {
+      missingAssignment++;
+      allStudents.push({ ...st, challan_state: 'no_assignment' });
+      continue;
+    }
 
     const previous = getPreviousOutstanding(st.id, session_id, month, year);
     const currentFee = roundMoney(assignment.net_fee);
@@ -96,39 +136,78 @@ function previewGenerate(data) {
     totalDiscount += discount;
     totalOutstanding += totalPayable;
 
-    previewRows.push({
+    const readyRow = {
       ...st,
-      gross_fee: assignment.gross_fee,
+      gross_fee: roundMoney(assignment.gross_fee),
       discount,
       current_fee: currentFee,
       previous_balance: previous,
-      total_payable: totalPayable
-    });
+      total_payable: totalPayable,
+      effective_date: assignment.effective_date
+    };
+    previewRows.push(readyRow);
+    allStudents.push({ ...readyRow, challan_state: 'ready' });
+  }
+
+  // Also include historical vouchers in this class/month whose enrollment later changed (e.g. Promoted)
+  const extraVouchers = db.prepare(`
+    SELECT v.*, st.student_code, st.student_name, st.father_name, st.phone, c.class_name, s.session_name
+    FROM fee_vouchers v
+    JOIN students st ON st.id = v.student_id
+    JOIN classes c ON c.id = v.class_id
+    JOIN academic_sessions s ON s.id = v.session_id
+    WHERE v.session_id = ? AND v.class_id = ? AND v.fee_month = ? AND v.fee_year = ?
+    ORDER BY st.student_name
+  `).all(session_id, class_id, month, year);
+
+  for (const v of extraVouchers) {
+    if (seenStudentIds.has(Number(v.student_id))) continue;
+    seenStudentIds.add(Number(v.student_id));
+    recordExistingVoucher({
+      id: v.student_id,
+      student_code: v.student_code,
+      student_name: v.student_name,
+      father_name: v.father_name,
+      phone: v.phone
+    }, v);
   }
 
   return {
-    total_students: students.length,
+    total_students: allStudents.length,
     already_generated: already,
     new_vouchers: newCount,
+    missing_assignment: missingAssignment,
+    cancelled_count: cancelledCount,
     total_amount: roundMoney(totalAmount),
     total_discount: roundMoney(totalDiscount),
     total_outstanding: roundMoney(totalOutstanding),
-    rows: previewRows
+    generated_total: roundMoney(generatedTotal),
+    generated_paid: roundMoney(generatedPaid),
+    generated_outstanding: roundMoney(generatedOutstanding),
+    rows: previewRows,
+    all_students: allStudents
   };
 }
 
 function generate(data) {
   requireAuth();
-  const { session_id, class_id, month, year, due_date } = data;
+  const { session_id, class_id, month, year, due_date, student_ids } = data;
   const preview = previewGenerate(data);
-  if (preview.new_vouchers === 0) {
-    throw new Error('No new vouchers to generate. All students already have vouchers or no fee assignment exists.');
+  const targetRows = Array.isArray(student_ids)
+    ? preview.rows.filter((r) => new Set(student_ids.map(Number)).has(Number(r.id)))
+    : preview.rows;
+
+  if (targetRows.length === 0) {
+    if (preview.missing_assignment > 0 && preview.new_vouchers === 0 && preview.already_generated === 0) {
+      throw new Error('Selected students do not have a fee assignment yet. Assign fees in Fee Assignment first.');
+    }
+    throw new Error('No new vouchers to generate. Selected students already have vouchers or no fee assignment exists.');
   }
 
   const db = getDb();
   const tx = db.transaction(() => {
     const created = [];
-    for (const row of preview.rows) {
+    for (const row of targetRows) {
       const assignment = getLatestAssignmentItem(row.id, class_id);
       const voucherNumber = generateVoucherNumber(year);
       const totalPayable = row.total_payable;

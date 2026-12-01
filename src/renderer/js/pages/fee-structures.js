@@ -23,6 +23,19 @@ const FeeUi = {
     }
     const classes = await Utils.api(window.api.classes.list, { session_id: sid });
     classSelect.innerHTML = `<option value="">All</option>${Utils.optionList(classes, 'id', 'class_name')}`;
+  },
+  async pickDefaultSession(sessions) {
+    if (!sessions?.length) return null;
+    const active = sessions.find((s) => s.status === 'Active');
+    if (active) {
+      const cls = await Utils.api(window.api.classes.list, { session_id: active.id });
+      if (cls.some((c) => !c.status || c.status === 'Active')) return active;
+    }
+    for (const s of sessions) {
+      const cls = await Utils.api(window.api.classes.list, { session_id: s.id });
+      if (cls.some((c) => !c.status || c.status === 'Active')) return s;
+    }
+    return active || sessions[0];
   }
 };
 
@@ -602,124 +615,119 @@ const AssignmentUi = {
       : '<span class="muted">No monthly components</span>';
     const excludedText = nonMonthly.length
       ? `<div class="alert alert-warning" style="margin:10px 0 0">
-          <strong>Excluded from monthly assignment:</strong>
+          <strong>Not included in monthly assignment:</strong>
           ${nonMonthly.map((c) => `${Utils.esc(c.component_name || c.name)} (${Utils.esc(c.frequency || 'Non-Monthly')}: ${Utils.money(c.amount || 0)})`).join(', ')}
         </div>`
       : '';
     return `
-      <div class="preview-card" style="margin:14px 0">
-        <h4>Monthly Components Included</h4>
-        <div style="margin-top:6px">${monthlyPills}</div>
+      <div class="preview-card" style="margin:0 0 14px">
+        <h5>Monthly Grade Fee Breakdown</h5>
+        <div style="margin-top:4px">${monthlyPills}</div>
         ${excludedText}
       </div>`;
   },
 
-  async openViewModal(id) {
-    try {
-      const data = await Utils.api(window.api.feeAssignments.get, id);
-      const asg = data.assignment || {};
-      const items = data.items || [];
-      const components = data.components || [];
-      const totals = data.totals || {};
-      const sumField = (key) => items.reduce((sum, x) => sum + Number(x[key] || 0), 0);
-      const studentCount = Number(totals.student_count ?? items.length);
-      const totalGross = Number(totals.total_gross ?? sumField('gross_fee'));
-      const totalDisc = Number(totals.total_discounts ?? sumField('discount_amount'));
-      const totalNet = Number(totals.total_net ?? sumField('net_fee'));
-      const voucherCount = Number(asg.voucher_count || 0);
-      const monthly = components.filter((c) => !c.frequency || c.frequency === 'Monthly');
-      const nonMonthly = components.filter((c) => c.frequency && c.frequency !== 'Monthly');
+  openStudentModal({ student, previewData, sessionId, classId, feeStructureId, sessionName, className, onAssigned }) {
+    const monthly = previewData.monthly_components || [];
+    const nonMonthly = previewData.non_monthly_components || [];
+    const structure = previewData.structure || {};
+    const discDesc = Number(student.discount_amount || 0) > 0
+      ? `${Utils.money(student.discount_amount)} (${student.discount_type}${student.discount_type === 'Percentage' ? ` ${student.discount_value}%` : ''}${student.discount_reason ? ` — ${student.discount_reason}` : ''})`
+      : 'None';
+    const monthlyText = monthly.length
+      ? monthly.map((c) => `${c.component_name}: ${Utils.money(c.amount)}`).join(' · ')
+      : 'None';
+    const priorText = student.already_assigned
+      ? `${Utils.money(student.previous_net_fee || 0)}${student.previous_structure_name ? ` (${student.previous_structure_name})` : ''}${student.previous_effective_date ? ` · ${student.previous_effective_date}` : ''}`
+      : 'Not assigned yet';
 
-      const metaParts = [
-        [asg.class_name, asg.class_code].filter(Boolean).join(' '),
-        asg.session_name,
-        asg.effective_date ? `Effective: ${asg.effective_date}` : '',
-        asg.assigned_by_name ? `By: ${asg.assigned_by_name}` : ''
-      ].filter(Boolean);
-
-      const modal = Components.openModal({
-        title: `Fee Assignment Details — ${asg.class_name || ''}`,
-        wide: true,
-        body: `
-          <div class="preview-hero">
-            <div class="preview-hero-main">
-              <h3>${Utils.esc(asg.structure_name || 'Fee Structure')}</h3>
-              <div class="preview-hero-meta">${Utils.esc(metaParts.join(' • '))}</div>
-            </div>
-            <div>
-              <span class="badge ${voucherCount > 0 ? 'badge-success' : 'badge-neutral'}">${voucherCount} Voucher${voucherCount === 1 ? '' : 's'}</span>
-            </div>
-          </div>
-          <div class="stat-grid" style="margin-top:14px">
-            <div class="stat-card"><div class="label">Students</div><div class="value">${studentCount}</div></div>
-            <div class="stat-card"><div class="label">Gross Monthly</div><div class="value">${Utils.money(totalGross)}</div></div>
-            <div class="stat-card warning"><div class="label">Discounts</div><div class="value">${Utils.money(totalDisc)}</div></div>
-            <div class="stat-card"><div class="label">Net Monthly</div><div class="value">${Utils.money(totalNet)}</div></div>
-          </div>
-          ${asg.notes ? `<div class="preview-card" style="margin-top:14px"><h4>Assignment Notes</h4><p style="margin:6px 0 0">${Utils.esc(asg.notes)}</p></div>` : ''}
-          ${components.length ? AssignmentUi.componentSummaryHtml(monthly, nonMonthly) : ''}
-          <div class="section-title" style="margin-top:16px">Assigned Students (${items.length})</div>
-          ${Utils.table([
-            { key: 'student_code', label: 'ID', render: (r) => `<span class="code-pill">${Utils.esc(r.student_code)}</span>` },
-            { key: 'student_name', label: 'Student', render: (r) => FeeUi.stackedCell(r.student_name, r.father_name ? `Father: ${r.father_name}` : '') },
-            { key: 'gross_fee', label: 'Gross', num: true, render: (r) => Utils.money(r.gross_fee || 0) },
-            { key: 'discount_amount', label: 'Discount', num: true, render: (r) => AssignmentUi.discountText(r) },
-            { key: 'net_fee', label: 'Net Fee', num: true, render: (r) => `<strong>${Utils.money(r.net_fee || 0)}</strong>` }
-          ], items)}
-        `,
-        footer: `
-          <button class="btn btn-secondary" id="asg-view-export">Export CSV</button>
-          <button class="btn btn-primary" id="asg-view-close">Close</button>
-        `
-      });
-      modal.el.querySelector('#asg-view-close').onclick = modal.close;
-      modal.el.querySelector('#asg-view-export').onclick = () => {
-        Utils.exportCsv(`fee-assignment-${asg.id || id}.csv`, items.map((x) => ({
-          Student_ID: x.student_code,
-          Student_Name: x.student_name,
-          Father_Name: x.father_name || '',
-          Gross_Fee: x.gross_fee || 0,
-          Discount: x.discount_amount || 0,
-          Discount_Reason: x.discount_reason || '',
-          Net_Fee: x.net_fee || 0
-        })));
-      };
-    } catch (e) { Utils.toast(e.message, 'error'); }
-  },
-
-  openDeleteModal(row, onDeleted) {
-    const hasVouchers = Number(row.voucher_count || 0) > 0;
     const modal = Components.openModal({
-      title: `Delete Fee Assignment — ${row.class_name}`,
+      title: `${student.already_assigned ? 'Update' : 'Generate'} Fee Assignment — ${student.student_name}`,
+      wide: true,
       body: `
-        <div class="alert ${hasVouchers ? 'alert-warning' : 'alert-danger'}">
-          <strong>${hasVouchers ? 'Linked vouchers will be kept.' : 'Confirm permanent deletion.'}</strong>
-          <p style="margin:6px 0 0">${hasVouchers
-            ? `${row.voucher_count} voucher(s) were generated from this assignment. Deleting this fee assignment removes the assignment record and its ${row.student_count} student fee item(s), while preserving existing vouchers. Future voucher generation will not use this assignment.`
-            : `This will permanently delete the fee assignment "${Utils.esc(row.structure_name)}" for ${Utils.esc(row.class_name)} (${Utils.esc(row.session_name)}) and its ${row.student_count} student item(s).`}</p>
+        <div class="preview-hero">
+          <div class="preview-hero-main">
+            <h3>${Utils.esc(student.student_name)}</h3>
+            <div class="preview-hero-meta">${Utils.esc([student.student_code, className, sessionName].filter(Boolean).join(' • '))}</div>
+          </div>
+          <div>
+            <span class="badge ${student.already_assigned ? 'badge-success' : 'badge-danger'}">
+              ${student.already_assigned ? `Assigned: ${Utils.money(student.previous_net_fee || 0)}` : 'Not Assigned'}
+            </span>
+          </div>
         </div>
-        <div class="stat-grid">
-          <div class="stat-card"><div class="label">Class</div><div class="value" style="font-size:1rem">${Utils.esc(row.class_name)}</div></div>
-          <div class="stat-card"><div class="label">Effective Date</div><div class="value" style="font-size:1rem">${Utils.esc(row.effective_date)}</div></div>
-          <div class="stat-card"><div class="label">Students</div><div class="value">${row.student_count}</div></div>
-          <div class="stat-card"><div class="label">Vouchers</div><div class="value">${row.voucher_count || 0}</div></div>
+
+        <div class="stat-grid" style="margin-top:14px">
+          <div class="stat-card"><div class="label">Grade Monthly Fee</div><div class="value">${Utils.money(student.gross_fee || 0)}</div></div>
+          <div class="stat-card warning"><div class="label">Active Discount</div><div class="value">${Utils.money(student.discount_amount || 0)}</div></div>
+          <div class="stat-card success"><div class="label">Net Monthly Fee</div><div class="value">${Utils.money(student.net_fee || 0)}</div></div>
+        </div>
+
+        <div class="preview-grid">
+          <div class="preview-card">
+            <h5>Student Details</h5>
+            <div class="preview-kv">
+              <span class="preview-k">Student ID</span><span class="preview-v">${Utils.esc(student.student_code)}</span>
+              <span class="preview-k">Student Name</span><span class="preview-v">${Utils.esc(student.student_name)}</span>
+              <span class="preview-k">Father Name</span><span class="preview-v">${Utils.esc(student.father_name || '—')}</span>
+              <span class="preview-k">Guardian</span><span class="preview-v">${Utils.esc(student.guardian_name || '—')}</span>
+              <span class="preview-k">Class / Grade</span><span class="preview-v">${Utils.esc(className || '—')}</span>
+              <span class="preview-k">Session</span><span class="preview-v">${Utils.esc(sessionName || '—')}</span>
+            </div>
+          </div>
+          <div class="preview-card">
+            <h5>Fee &amp; Assignment Details</h5>
+            <div class="preview-kv">
+              <span class="preview-k">Structure</span><span class="preview-v"><strong>${Utils.esc(structure.name || '—')}</strong></span>
+              <span class="preview-k">Components</span><span class="preview-v">${Utils.esc(monthlyText)}</span>
+              ${nonMonthly.length ? `<span class="preview-k">Excluded</span><span class="preview-v">${Utils.esc(nonMonthly.map((c) => `${c.component_name} (${c.frequency})`).join(', '))}</span>` : ''}
+              <span class="preview-k">Discount</span><span class="preview-v">${Utils.esc(discDesc)}</span>
+              <span class="preview-k">Current Rate</span><span class="preview-v">${Utils.esc(priorText)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row" style="margin-top:6px">
+          <div class="form-group">
+            <label>Effective Date <span class="req">*</span></label>
+            <input id="m-asg-date" type="date" value="${Utils.today()}" />
+          </div>
+          <div class="form-group" style="display:flex;align-items:flex-end">
+            <div class="alert alert-info" style="margin:0;width:100%;padding:9px 12px;font-size:0.82rem">
+              Saves fee rate for <strong>${Utils.esc(student.student_name)}</strong> only; past vouchers remain unchanged.
+            </div>
+          </div>
         </div>
       `,
-      footer: `<button class="btn btn-secondary" id="asg-cancel">Cancel</button>
-               <button class="btn btn-danger" id="asg-del">Delete Assignment</button>`
+      footer: `
+        <button class="btn btn-secondary" id="m-asg-cancel">Cancel</button>
+        <button class="btn btn-primary" id="m-asg-save">${student.already_assigned ? 'Update Fee Assignment' : 'Generate Fee Assignment'}</button>
+      `
     });
-    modal.el.querySelector('#asg-cancel').onclick = modal.close;
-    modal.el.querySelector('#asg-del').onclick = async () => {
-      const btn = modal.el.querySelector('#asg-del');
-      btn.disabled = true;
+
+    modal.el.querySelector('#m-asg-cancel').onclick = modal.close;
+    modal.el.querySelector('#m-asg-save').onclick = async () => {
+      const effDate = modal.el.querySelector('#m-asg-date').value;
+      if (!effDate) {
+        Utils.toast('Effective date is required', 'error');
+        return;
+      }
+      const saveBtn = modal.el.querySelector('#m-asg-save');
+      saveBtn.disabled = true;
       try {
-        await Utils.api(window.api.feeAssignments.delete, row.id);
-        Utils.toast('Fee assignment deleted');
+        await Utils.api(window.api.feeAssignments.assign, {
+          session_id: Number(sessionId),
+          class_id: Number(classId),
+          fee_structure_id: Number(feeStructureId),
+          effective_date: effDate,
+          student_ids: [AssignmentUi.studentId(student)]
+        });
+        Utils.toast(`Fee assignment saved for ${student.student_name}`);
         modal.close();
-        if (onDeleted) await onDeleted();
+        if (onAssigned) await onAssigned();
       } catch (e) {
         Utils.toast(e.message, 'error');
-        btn.disabled = false;
+        saveBtn.disabled = false;
       }
     };
   }
@@ -729,72 +737,206 @@ Pages['fee-assignment'] = {
   title: 'Fee Assignment',
   async render(root) {
     const sessions = await Utils.api(window.api.sessions.list);
-    const activeSession = sessions.find((s) => s.status === 'Active') || sessions[0];
+    const pendingTarget = FeeUi.pendingTarget || null;
+    FeeUi.pendingTarget = null;
+    const defaultSession = (pendingTarget?.session_id && sessions.find((s) => Number(s.id) === Number(pendingTarget.session_id)))
+      || await FeeUi.pickDefaultSession(sessions);
 
     root.innerHTML = `
       <div class="page-header">
-        <div><p>Preview monthly charges, choose active students to assign, and track assignment history.</p></div>
+        <div><p>Select a session and grade to view class fees and generate student fee assignments one by one.</p></div>
       </div>
-      <div class="panel">
-        <div class="form-row cols-4">
-          <div class="form-group"><label>Session <span class="req">*</span></label>
-            <select id="f-sid">${Utils.optionList(sessions, 'id', 'session_name', activeSession?.id)}</select></div>
-          <div class="form-group"><label>Class <span class="req">*</span></label>
+      <div class="panel assign-panel">
+        <div class="filter-bar">
+          <div class="form-group"><label>Session</label>
+            <select id="f-sid">${Utils.optionList(sessions, 'id', 'session_name', defaultSession?.id)}</select></div>
+          <div class="form-group"><label>Class / Grade</label>
             <select id="f-cid"></select></div>
-          <div class="form-group"><label>Fee Structure <span class="req">*</span></label>
+          <div class="form-group grow"><label>Fee Structure</label>
             <select id="f-fs"></select></div>
-          <div class="form-group"><label>Effective Date <span class="req">*</span></label>
-            <input id="f-date" type="date" value="${Utils.today()}" /></div>
-        </div>
-        <div class="form-row" style="margin-top:6px">
-          <div class="form-group"><label>Notes <span class="muted">(optional)</span></label>
-            <input id="f-notes" type="text" maxlength="250" placeholder="e.g. Annual fee assignment, Mid-term admission batch" /></div>
-        </div>
-        <div class="btn-group">
-          <button class="btn btn-secondary" id="btn-preview">Preview Students &amp; Totals</button>
-          <button class="btn btn-primary" id="btn-assign" disabled>Confirm Assignment</button>
+          <div class="form-group grow"><label>Search Student</label>
+            <input id="f-q" placeholder="ID, student, father, guardian" /></div>
+          <div class="form-group"><label>Status</label>
+            <select id="f-status">
+              <option value="">All Students</option>
+              <option value="unassigned">Not Assigned</option>
+              <option value="assigned">Assigned</option>
+            </select></div>
         </div>
       </div>
-      <div id="preview"></div>
-      <div class="section-title" style="margin-top:22px">Previous Assignments</div>
-      <div class="filter-bar">
-        <div class="form-group grow"><label>Search</label>
-          <input id="h-q" placeholder="Structure, class, notes, or assigned by" /></div>
-        <div class="form-group"><label>Class</label>
-          <select id="h-cid"></select></div>
-        <button class="btn btn-primary" id="h-filter">Filter</button>
-        <button class="btn btn-secondary" id="h-reset">Reset</button>
-        <button class="btn btn-secondary" id="h-export">Export</button>
-      </div>
-      <div id="history-summary"></div>
-      <div id="history"></div>
+      <div id="asg-content"></div>
     `;
 
     const sid = document.getElementById('f-sid');
     const cid = document.getElementById('f-cid');
     const fs = document.getElementById('f-fs');
-    const fDate = document.getElementById('f-date');
-    const fNotes = document.getElementById('f-notes');
-    const hQ = document.getElementById('h-q');
-    const hCid = document.getElementById('h-cid');
-    const btnAssign = document.getElementById('btn-assign');
-    const previewEl = document.getElementById('preview');
+    const qInput = document.getElementById('f-q');
+    const statusSel = document.getElementById('f-status');
+    const contentEl = document.getElementById('asg-content');
 
-    let previewData = null;
-    let selectedIds = new Set();
-    let historyRows = [];
+    let currentPreview = null;
+    let fallbackStudents = null;
 
-    const clearPreview = () => {
-      previewData = null;
-      selectedIds = new Set();
-      previewEl.innerHTML = '';
-      btnAssign.disabled = true;
+    const filterStudents = (list) => {
+      const q = qInput.value.trim().toLowerCase();
+      const st = statusSel.value;
+      return list.filter((row) => {
+        if (st === 'assigned' && !row.already_assigned) return false;
+        if (st === 'unassigned' && row.already_assigned) return false;
+        if (!q) return true;
+        return [row.student_code, row.student_name, row.father_name, row.guardian_name]
+          .some((v) => String(v || '').toLowerCase().includes(q));
+      });
+    };
+
+    const renderView = () => {
+      const sessionName = sid.options[sid.selectedIndex]?.text || '';
+      const className = cid.options[cid.selectedIndex]?.text || '';
+
+      if (fallbackStudents) {
+        const filtered = filterStudents(fallbackStudents);
+        contentEl.innerHTML = `
+          <div class="stat-grid dash-student-grid">
+            <div class="stat-card warning"><div class="label">Grade Monthly Fee</div><div class="value" style="font-size:1.15rem">Not Set</div><div class="card-note">No active fee structure</div></div>
+            <div class="stat-card"><div class="label">Active Students</div><div class="value">${fallbackStudents.length}</div><div class="card-note">${Utils.esc(className || 'Selected grade')}</div></div>
+            <div class="stat-card"><div class="label">Assigned</div><div class="value">0</div><div class="card-note">Create a fee structure first</div></div>
+            <div class="stat-card"><div class="label">Net Monthly Total</div><div class="value">${Utils.money(0)}</div><div class="card-note">—</div></div>
+          </div>
+          <div class="alert alert-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
+            <div><strong>No Active Fee Structure for ${Utils.esc(className || 'this grade')}.</strong> Create or activate a fee structure before assigning student fees.</div>
+            <button class="btn btn-primary btn-sm" id="btn-go-structures">Open Fee Structures</button>
+          </div>
+          ${filtered.length ? `<div class="students-table-wrap">${Utils.table([
+            { key: 'student_code', label: 'ID', render: (r) => `<span class="code-pill">${Utils.esc(r.student_code)}</span>` },
+            { key: 'student_name', label: 'Student', render: (r) => FeeUi.stackedCell(r.student_name, [r.father_name ? `Father: ${r.father_name}` : '', r.guardian_name ? `Guardian: ${r.guardian_name}` : ''].filter(Boolean).join(' • ')) },
+            { key: 'status', label: 'Fee Status', render: () => `<span class="badge badge-warning">No Structure</span>` }
+          ], filtered)}</div>` : Utils.empty('No active students found in this class.')}
+        `;
+        const goBtn = document.getElementById('btn-go-structures');
+        if (goBtn) goBtn.onclick = () => App.navigate('fees', 'fee-structures');
+        return;
+      }
+
+      if (!currentPreview) {
+        contentEl.innerHTML = Utils.empty('Select a session and class to view students.');
+        return;
+      }
+
+      const students = currentPreview.students || [];
+      const filtered = filterStudents(students);
+      const assignedCount = Number(currentPreview.assigned_count ?? students.filter((s) => s.already_assigned).length);
+      const unassignedCount = Number(currentPreview.unassigned_count ?? (students.length - assignedCount));
+      const discountedCount = students.filter((s) => Number(s.discount_amount || 0) > 0).length;
+      const monthlyComps = currentPreview.monthly_components || [];
+
+      contentEl.innerHTML = `
+        <div class="stat-grid dash-student-grid">
+          <div class="stat-card">
+            <div class="label">Grade Monthly Fee</div>
+            <div class="value">${Utils.money(currentPreview.gross_fee_per_student || 0)}</div>
+            <div class="card-note">${Utils.esc(currentPreview.structure?.name || '')} · ${monthlyComps.length} component${monthlyComps.length === 1 ? '' : 's'}</div>
+          </div>
+          <div class="stat-card info">
+            <div class="label">Active Students</div>
+            <div class="value">${students.length}</div>
+            <div class="card-note">${assignedCount} Assigned · ${unassignedCount} Not Assigned</div>
+          </div>
+          <div class="stat-card warning">
+            <div class="label">Total Discounts</div>
+            <div class="value">${Utils.money(currentPreview.total_discounts || 0)}</div>
+            <div class="card-note">${discountedCount} student${discountedCount === 1 ? '' : 's'} with discount</div>
+          </div>
+          <div class="stat-card success">
+            <div class="label">Net Monthly Total</div>
+            <div class="value">${Utils.money(currentPreview.total_net || 0)}</div>
+            <div class="card-note">Gross ${Utils.money(currentPreview.total_gross || 0)}</div>
+          </div>
+        </div>
+        ${AssignmentUi.componentSummaryHtml(monthlyComps, currentPreview.non_monthly_components || [])}
+        ${FeeUi.summaryBar(
+          filtered.length,
+          'student',
+          'students',
+          `<span class="badge badge-success">Assigned: ${assignedCount}</span>
+           <span class="badge ${unassignedCount > 0 ? 'badge-danger' : 'badge-neutral'}">Not Assigned: ${unassignedCount}</span>`
+        )}
+        ${filtered.length ? `<div class="students-table-wrap">${Utils.table([
+          { key: 'student_code', label: 'ID', render: (r) => `<span class="code-pill">${Utils.esc(r.student_code)}</span>` },
+          {
+            key: 'student_name',
+            label: 'Student',
+            render: (r) => FeeUi.stackedCell(
+              r.student_name,
+              [r.father_name ? `Father: ${r.father_name}` : '', r.guardian_name ? `Guardian: ${r.guardian_name}` : ''].filter(Boolean).join(' • ')
+            )
+          },
+          {
+            key: 'already_assigned',
+            label: 'Assignment Status',
+            render: (r) => r.already_assigned
+              ? `<div class="cell-stack"><div><span class="badge badge-success">Assigned</span></div><div class="cell-sub">Current: ${Utils.money(r.previous_net_fee || 0)}${r.previous_effective_date ? ` (${Utils.esc(r.previous_effective_date)})` : ''}</div></div>`
+              : `<div class="cell-stack"><div><span class="badge badge-danger">Not Assigned</span></div><div class="cell-sub">Needs assignment</div></div>`
+          },
+          { key: 'gross_fee', label: 'Grade Fee', num: true, render: (r) => Utils.money(r.gross_fee || 0) },
+          { key: 'discount_amount', label: 'Discount', num: true, render: (r) => AssignmentUi.discountText(r) },
+          { key: 'net_fee', label: 'Net Fee', num: true, render: (r) => `<strong>${Utils.money(r.net_fee || 0)}</strong>` }
+        ], filtered, (r) => {
+          const idVal = AssignmentUi.studentId(r);
+          return `<button class="btn ${r.already_assigned ? 'btn-secondary' : 'btn-primary'} btn-sm" data-assign-stu="${idVal}">${r.already_assigned ? 'Update Fee' : 'Assign Fee'}</button>`;
+        })}</div>` : Utils.empty(students.length ? 'No students match your search filter.' : 'No active students found in this class.')}
+      `;
+
+      contentEl.querySelectorAll('[data-assign-stu]').forEach((btn) => {
+        btn.onclick = () => {
+          const student = students.find((s) => AssignmentUi.studentId(s) === Number(btn.dataset.assignStu));
+          if (!student) return;
+          AssignmentUi.openStudentModal({
+            student,
+            previewData: currentPreview,
+            sessionId: sid.value,
+            classId: cid.value,
+            feeStructureId: fs.value,
+            sessionName,
+            className,
+            onAssigned: loadClassOverview
+          });
+        };
+      });
+    };
+
+    const loadClassOverview = async () => {
+      currentPreview = null;
+      fallbackStudents = null;
+      if (!sid.value || !cid.value) {
+        renderView();
+        return;
+      }
+      if (!fs.value) {
+        try {
+          const rows = await Utils.api(window.api.enrollments.list, {
+            session_id: Number(sid.value),
+            class_id: Number(cid.value),
+            status: 'Active'
+          });
+          fallbackStudents = rows.map((r) => ({ ...r, id: r.student_id }));
+          renderView();
+        } catch (e) { Utils.toast(e.message, 'error'); }
+        return;
+      }
+      try {
+        currentPreview = await Utils.api(window.api.feeAssignments.preview, {
+          session_id: Number(sid.value),
+          class_id: Number(cid.value),
+          fee_structure_id: Number(fs.value)
+        });
+        renderView();
+      } catch (e) { Utils.toast(e.message, 'error'); }
     };
 
     const refreshStructures = async () => {
-      clearPreview();
       if (!sid.value || !cid.value) {
         fs.innerHTML = Utils.optionList([], 'id', 'name');
+        await loadClassOverview();
         return;
       }
       const list = await Utils.api(window.api.feeStructures.list, {
@@ -802,344 +944,30 @@ Pages['fee-assignment'] = {
       });
       fs.innerHTML = Utils.optionList(list, 'id', (x) => {
         const monthly = Number(x.monthly_amount ?? x.total_amount ?? 0);
-        const total = Number(x.total_amount ?? monthly);
-        return total !== monthly
-          ? `${x.name} — Monthly: ${Utils.money(monthly)} (Total: ${Utils.money(total)})`
-          : `${x.name} — Monthly: ${Utils.money(monthly)}`;
+        return `${x.name} (${Utils.money(monthly)}/mo)`;
       });
+      await loadClassOverview();
     };
 
-    const refreshDeps = async () => {
-      clearPreview();
+    const refreshDeps = async (preferredClassId) => {
       if (!sid.value) {
         cid.innerHTML = Utils.optionList([], 'id', 'class_name');
         fs.innerHTML = Utils.optionList([], 'id', 'name');
+        await loadClassOverview();
         return;
       }
       const classes = await Utils.api(window.api.classes.list, { session_id: sid.value });
       const activeClasses = classes.filter((c) => !c.status || c.status === 'Active');
-      cid.innerHTML = Utils.optionList(activeClasses, 'id', 'class_name');
+      cid.innerHTML = Utils.optionList(activeClasses, 'id', 'class_name', preferredClassId);
       await refreshStructures();
-      await FeeUi.loadClassesForFilter(sid, hCid);
     };
 
-    const selectedSummary = () => {
-      const students = previewData?.students || [];
-      const chosen = students.filter((s) => selectedIds.has(AssignmentUi.studentId(s)));
-      return {
-        chosen,
-        count: chosen.length,
-        gross: chosen.reduce((sum, s) => sum + Number(s.gross_fee || 0), 0),
-        discount: chosen.reduce((sum, s) => sum + Number(s.discount_amount || 0), 0),
-        net: chosen.reduce((sum, s) => sum + Number(s.net_fee || 0), 0)
-      };
-    };
-
-    const updateSelectionStats = () => {
-      const statsEl = document.getElementById('preview-stats');
-      const countEl = document.getElementById('preview-sel-label');
-      const students = previewData?.students || [];
-      const sum = selectedSummary();
-      if (statsEl) {
-        statsEl.innerHTML = `
-          <div class="stat-card"><div class="label">Selected Students</div><div class="value">${sum.count} / ${students.length}</div></div>
-          <div class="stat-card"><div class="label">Gross Fee (Monthly)</div><div class="value">${Utils.money(sum.gross)}</div></div>
-          <div class="stat-card warning"><div class="label">Total Discounts</div><div class="value">${Utils.money(sum.discount)}</div></div>
-          <div class="stat-card"><div class="label">Net Fee (Monthly)</div><div class="value">${Utils.money(sum.net)}</div></div>
-        `;
-      }
-      if (countEl) {
-        const reassigning = sum.chosen.filter((s) => s.already_assigned).length;
-        countEl.textContent = reassigning > 0
-          ? `${sum.count} selected (${reassigning} already assigned will get new rate)`
-          : `${sum.count} of ${students.length} selected`;
-      }
-      btnAssign.disabled = sum.count === 0;
-    };
-
-    const syncCheckboxes = () => {
-      previewEl.querySelectorAll('.asg-pick').forEach((cb) => {
-        cb.checked = selectedIds.has(Number(cb.dataset.stuId));
-      });
-      updateSelectionStats();
-    };
-
-    const renderPreview = () => {
-      const students = previewData.students || [];
-      if (!students.length) {
-        previewEl.innerHTML = Utils.empty('No active students found in this class.');
-        btnAssign.disabled = true;
-        return;
-      }
-
-      const assignedCount = students.length - Number(previewData.unassigned_count ?? students.filter((s) => !s.already_assigned).length);
-      previewEl.innerHTML = `
-        ${AssignmentUi.componentSummaryHtml(previewData.monthly_components || [], previewData.non_monthly_components || [])}
-        ${assignedCount > 0 ? `<div class="alert alert-warning" style="margin-bottom:12px">
-          <strong>${assignedCount} student${assignedCount === 1 ? ' already has' : 's already have'} an active fee assignment.</strong>
-          ${previewData.unassigned_count > 0
-            ? `Unassigned students (${previewData.unassigned_count}) are pre-selected. Use the quick buttons below if you also want to update existing students.`
-            : 'All students already have an assignment; confirming creates a new assignment from the effective date without deleting history.'}
-        </div>` : ''}
-        <div id="preview-stats" class="stat-grid"></div>
-        <div class="table-summary-bar">
-          <div class="btn-group" style="margin:0">
-            <button class="btn btn-secondary btn-sm" id="pick-all">Select All (${students.length})</button>
-            <button class="btn btn-secondary btn-sm" id="pick-unassigned">Only Unassigned (${previewData.unassigned_count ?? 0})</button>
-            <button class="btn btn-secondary btn-sm" id="pick-none">Clear</button>
-          </div>
-          <div id="preview-sel-label" class="table-summary-text"></div>
-        </div>
-        <div class="students-table-wrap">
-          ${Utils.table([
-            {
-              key: 'student_id',
-              label: 'Pick',
-              render: (r) => {
-                const idVal = AssignmentUi.studentId(r);
-                return `<input type="checkbox" class="asg-pick" data-stu-id="${idVal}" ${selectedIds.has(idVal) ? 'checked' : ''} />`;
-              }
-            },
-            { key: 'student_code', label: 'ID', render: (r) => `<span class="code-pill">${Utils.esc(r.student_code)}</span>` },
-            {
-              key: 'student_name',
-              label: 'Student',
-              render: (r) => FeeUi.stackedCell(
-                r.student_name,
-                [r.father_name ? `Father: ${r.father_name}` : '', r.guardian_name ? `Guardian: ${r.guardian_name}` : ''].filter(Boolean).join(' • ')
-              )
-            },
-            {
-              key: 'already_assigned',
-              label: 'Previous Fee',
-              render: (r) => r.already_assigned
-                ? `<div class="cell-stack"><div><span class="badge badge-warning">Assigned</span></div><div class="cell-sub">Current: ${Utils.money(r.previous_net_fee || 0)}${r.previous_effective_date ? ` (${Utils.esc(r.previous_effective_date)})` : ''}</div></div>`
-                : `<div class="cell-stack"><div><span class="badge badge-success">Unassigned</span></div><div class="cell-sub">No prior rate</div></div>`
-            },
-            { key: 'gross_fee', label: 'Gross', num: true, render: (r) => Utils.money(r.gross_fee || 0) },
-            { key: 'discount_amount', label: 'Discount', num: true, render: (r) => AssignmentUi.discountText(r) },
-            { key: 'net_fee', label: 'Net Fee', num: true, render: (r) => `<strong>${Utils.money(r.net_fee || 0)}</strong>` }
-          ], students)}
-        </div>
-      `;
-
-      previewEl.querySelectorAll('.asg-pick').forEach((cb) => {
-        cb.onchange = () => {
-          const idVal = Number(cb.dataset.stuId);
-          if (cb.checked) selectedIds.add(idVal);
-          else selectedIds.delete(idVal);
-          updateSelectionStats();
-        };
-      });
-      document.getElementById('pick-all').onclick = () => {
-        selectedIds = new Set(students.map(AssignmentUi.studentId));
-        syncCheckboxes();
-      };
-      document.getElementById('pick-unassigned').onclick = () => {
-        selectedIds = new Set(students.filter((s) => !s.already_assigned).map(AssignmentUi.studentId));
-        syncCheckboxes();
-      };
-      document.getElementById('pick-none').onclick = () => {
-        selectedIds.clear();
-        syncCheckboxes();
-      };
-
-      updateSelectionStats();
-    };
-
-    const loadHistory = async () => {
-      historyRows = await Utils.api(window.api.feeAssignments.list, {
-        session_id: sid.value || undefined,
-        class_id: hCid.value || undefined,
-        q: hQ.value.trim() || undefined
-      });
-      const totalStudents = historyRows.reduce((s, r) => s + Number(r.student_count || 0), 0);
-      const totalNet = historyRows.reduce((s, r) => s + Number(r.total_net || 0), 0);
-      const totalDisc = historyRows.reduce((s, r) => s + Number(r.total_discounts || 0), 0);
-      const totalVouchers = historyRows.reduce((s, r) => s + Number(r.voucher_count || 0), 0);
-
-      document.getElementById('history-summary').innerHTML = FeeUi.summaryBar(
-        historyRows.length,
-        'assignment',
-        'assignments',
-        `<span class="badge badge-neutral">Students: ${totalStudents}</span>
-         <span class="badge badge-success">Net Monthly: ${Utils.money(totalNet)}</span>
-         ${totalDisc > 0 ? `<span class="badge badge-warning">Discounts: ${Utils.money(totalDisc)}</span>` : ''}
-         <span class="badge badge-neutral">Vouchers: ${totalVouchers}</span>`
-      );
-
-      document.getElementById('history').innerHTML = `<div class="students-table-wrap">${Utils.table([
-        { key: 'structure_name', label: 'Structure / Notes', render: (r) => FeeUi.stackedCell(r.structure_name, r.notes || 'No notes') },
-        { key: 'class_name', label: 'Class / Session', render: (r) => FeeUi.stackedCell(r.class_name, [r.class_code, r.session_name].filter(Boolean).join(' • ')) },
-        { key: 'effective_date', label: 'Effective / By', render: (r) => FeeUi.stackedCell(r.effective_date, r.assigned_by_name ? `By: ${r.assigned_by_name}` : '') },
-        { key: 'student_count', label: 'Students', num: true },
-        {
-          key: 'total_net',
-          label: 'Net / Discounts',
-          num: true,
-          render: (r) => FeeUi.stackedCell(
-            Utils.money(r.total_net || 0),
-            `Gross: ${Utils.money(r.total_gross || 0)}${Number(r.total_discounts || 0) > 0 ? ` • Disc: -${Utils.money(r.total_discounts)}` : ''}`
-          )
-        },
-        {
-          key: 'voucher_count',
-          label: 'Vouchers',
-          num: true,
-          render: (r) => {
-            const count = Number(r.voucher_count || 0);
-            return `<span class="badge ${count > 0 ? 'badge-success' : 'badge-neutral'}">${count}</span>`;
-          }
-        }
-      ], historyRows, (r) => `
-        <div class="table-actions">
-          <button class="btn btn-secondary btn-sm" data-view-asg="${r.id}">View</button>
-          <button class="btn btn-danger btn-sm" data-del-asg="${r.id}">Delete</button>
-        </div>`)}</div>`;
-
-      root.querySelectorAll('[data-view-asg]').forEach((b) => {
-        b.onclick = () => AssignmentUi.openViewModal(Number(b.dataset.viewAsg));
-      });
-      root.querySelectorAll('[data-del-asg]').forEach((b) => {
-        b.onclick = () => {
-          const row = historyRows.find((x) => x.id === Number(b.dataset.delAsg));
-          if (!row) return;
-          AssignmentUi.openDeleteModal(row, async () => {
-            clearPreview();
-            await loadHistory();
-          });
-        };
-      });
-    };
-
-    sid.onchange = async () => {
-      await refreshDeps();
-      await loadHistory();
-    };
+    sid.onchange = () => refreshDeps();
     cid.onchange = refreshStructures;
-    fs.onchange = clearPreview;
+    fs.onchange = loadClassOverview;
+    qInput.oninput = renderView;
+    statusSel.onchange = renderView;
 
-    document.getElementById('btn-preview').onclick = async () => {
-      if (!sid.value || !cid.value || !fs.value) {
-        Utils.toast('Please select a session, class, and active fee structure', 'error');
-        return;
-      }
-      try {
-        previewData = await Utils.api(window.api.feeAssignments.preview, {
-          session_id: Number(sid.value),
-          class_id: Number(cid.value),
-          fee_structure_id: Number(fs.value)
-        });
-        const students = previewData.students || [];
-        const unassigned = Number(previewData.unassigned_count || 0);
-        selectedIds = new Set(
-          (unassigned > 0 && unassigned < students.length ? students.filter((s) => !s.already_assigned) : students)
-            .map(AssignmentUi.studentId)
-        );
-        renderPreview();
-      } catch (e) { Utils.toast(e.message, 'error'); }
-    };
-
-    btnAssign.onclick = () => {
-      if (!previewData) return;
-      if (!fDate.value) {
-        Utils.toast('Effective date is required', 'error');
-        return;
-      }
-      const sum = selectedSummary();
-      if (!sum.count) {
-        Utils.toast('Select at least one student to assign fees', 'error');
-        return;
-      }
-      const reassignCount = sum.chosen.filter((s) => s.already_assigned).length;
-      const sessionText = sid.options[sid.selectedIndex]?.text || '';
-      const classText = cid.options[cid.selectedIndex]?.text || '';
-      const structText = fs.options[fs.selectedIndex]?.text || '';
-      const notesVal = fNotes.value.trim();
-
-      const modal = Components.openModal({
-        title: 'Confirm Fee Assignment',
-        wide: true,
-        body: `
-          <div class="alert ${reassignCount > 0 ? 'alert-warning' : 'alert-danger'}" style="${reassignCount > 0 ? '' : 'background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a'}">
-            <strong>Historical assignments are preserved.</strong>
-            <p style="margin:6px 0 0">
-              This will create a fee assignment for <strong>${sum.count} selected student${sum.count === 1 ? '' : 's'}</strong>
-              effective <strong>${Utils.esc(fDate.value)}</strong>${reassignCount > 0 ? ` (${reassignCount} already-assigned student${reassignCount === 1 ? '' : 's'} will receive this new rate for future vouchers)` : ''}.
-            </p>
-          </div>
-          <div class="stat-grid">
-            <div class="stat-card"><div class="label">Selected Students</div><div class="value">${sum.count}</div></div>
-            <div class="stat-card"><div class="label">Gross Monthly</div><div class="value">${Utils.money(sum.gross)}</div></div>
-            <div class="stat-card warning"><div class="label">Discounts</div><div class="value">${Utils.money(sum.discount)}</div></div>
-            <div class="stat-card"><div class="label">Net Monthly</div><div class="value">${Utils.money(sum.net)}</div></div>
-          </div>
-          <div class="preview-card" style="margin-top:14px">
-            <h4>Assignment Details</h4>
-            <div class="preview-kv"><span>Session</span><strong>${Utils.esc(sessionText)}</strong></div>
-            <div class="preview-kv"><span>Class</span><strong>${Utils.esc(classText)}</strong></div>
-            <div class="preview-kv"><span>Fee Structure</span><strong>${Utils.esc(structText)}</strong></div>
-            <div class="preview-kv"><span>Effective Date</span><strong>${Utils.esc(fDate.value)}</strong></div>
-            ${notesVal ? `<div class="preview-kv"><span>Notes</span><strong>${Utils.esc(notesVal)}</strong></div>` : ''}
-          </div>
-        `,
-        footer: `
-          <button class="btn btn-secondary" id="asg-confirm-cancel">Cancel</button>
-          <button class="btn btn-primary" id="asg-confirm-save">Confirm Assignment</button>
-        `
-      });
-
-      modal.el.querySelector('#asg-confirm-cancel').onclick = modal.close;
-      modal.el.querySelector('#asg-confirm-save').onclick = async () => {
-        const saveBtn = modal.el.querySelector('#asg-confirm-save');
-        saveBtn.disabled = true;
-        try {
-          await Utils.api(window.api.feeAssignments.assign, {
-            session_id: Number(sid.value),
-            class_id: Number(cid.value),
-            fee_structure_id: Number(fs.value),
-            effective_date: fDate.value,
-            notes: notesVal || null,
-            student_ids: Array.from(selectedIds)
-          });
-          Utils.toast('Fees assigned successfully');
-          modal.close();
-          fNotes.value = '';
-          clearPreview();
-          await loadHistory();
-        } catch (e) {
-          Utils.toast(e.message, 'error');
-          saveBtn.disabled = false;
-        }
-      };
-    };
-
-    document.getElementById('h-filter').onclick = loadHistory;
-    document.getElementById('h-reset').onclick = () => {
-      hQ.value = '';
-      hCid.value = '';
-      loadHistory();
-    };
-    document.getElementById('h-export').onclick = () => {
-      Utils.exportCsv('fee-assignments.csv', historyRows.map((r) => ({
-        Session: r.session_name,
-        Class: r.class_name,
-        Class_Code: r.class_code || '',
-        Structure: r.structure_name,
-        Effective_Date: r.effective_date,
-        Students: r.student_count,
-        Gross_Total: r.total_gross || 0,
-        Discounts: r.total_discounts || 0,
-        Net_Total: r.total_net || 0,
-        Vouchers: r.voucher_count || 0,
-        Assigned_By: r.assigned_by_name || '',
-        Notes: r.notes || ''
-      })));
-    };
-    hCid.onchange = loadHistory;
-    hQ.onkeydown = (e) => { if (e.key === 'Enter') loadHistory(); };
-
-    await refreshDeps();
-    await loadHistory();
+    await refreshDeps(pendingTarget?.class_id);
   }
 };
