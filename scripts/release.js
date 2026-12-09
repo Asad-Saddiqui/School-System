@@ -13,6 +13,7 @@ const { execSync } = require('child_process');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2);
 const push = args.includes('--push');
+const skipBuild = args.includes('--skip-build'); // reuse the installer already in release/
 const notes = args.filter((a) => !a.startsWith('--')).join(' ').trim();
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const version = pkg.version;
@@ -20,14 +21,20 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`package.json version "${v
 
 const run = (cmd) => execSync(cmd, { cwd: root, stdio: 'inherit' });
 console.log(`\n== Building School System ${version} ==\n`);
-run('npx electron-builder --win nsis');
+if (!skipBuild) run('npx electron-builder --win nsis');
 
 const built = path.join(root, 'release', `School System Setup ${version}.exe`);
 if (!fs.existsSync(built)) throw new Error(`Build output not found: ${built}`);
 const name = `School-System-Setup-${version}.exe`;
 const dir = path.join(root, 'installer');
 fs.mkdirSync(dir, { recursive: true });
-for (const f of fs.readdirSync(dir)) if (/^School-System-Setup-.*\.exe$/.test(f) && f !== name) fs.unlinkSync(path.join(dir, f)); // keep only the newest in the tree
+// Keep only the newest installer in the repository. A file that is locked (for example an installer that is
+// still open) is removed from git but left on disk, so publishing never stops because of it.
+for (const f of fs.readdirSync(dir)) {
+  if (!/^School-System-Setup-.*\.exe$/.test(f) || f === name) continue;
+  try { fs.unlinkSync(path.join(dir, f)); } catch (e) { console.log(`(could not delete ${f}: ${e.code}; it stays on disk but leaves the repository)`); }
+  try { execSync(`git rm -q --cached -f --ignore-unmatch "installer/${f}"`, { cwd: root, stdio: 'ignore' }); } catch (_) { /* not tracked */ }
+}
 fs.copyFileSync(built, path.join(dir, name));
 
 const bytes = fs.readFileSync(path.join(dir, name));
@@ -43,7 +50,7 @@ fs.writeFileSync(path.join(root, 'update.json'), `${JSON.stringify(manifest, nul
 console.log('\nupdate.json:\n', manifest);
 
 if (push) {
-  run('git add package.json update.json installer');
+  run(`git add package.json update.json "installer/${name}"`);
   run(`git commit -m "Release ${version}" -m "${(notes || '').replace(/"/g, "'")}"`);
   run('git push origin main');
   console.log(`\nPublished ${version}. Installed apps will offer it within a few minutes.`);
