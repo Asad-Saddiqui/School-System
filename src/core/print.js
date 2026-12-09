@@ -268,9 +268,9 @@ function estimateHeight(c) {
   const lines = Math.ceil(chars / 52);
   return ROW_MODEL.base + ROW_MODEL.head * heads.size + ROW_MODEL.prev * prev.size + ROW_MODEL.disc * hasDisc + ROW_MODEL.adj * hasAdj + ROW_MODEL.late * late + ROW_MODEL.chip * (lines - 1);
 }
-const ROW_MODEL = { base: 0, head: 0, prev: 0, disc: 0, adj: 0, late: 0, chip: 0 };
+const ROW_MODEL = { base: 430, head: 19, prev: 22, disc: 18, adj: 20, late: 32, chip: 12 };
 const ROW_SLOT = 741; // px available for one copy (196mm)
-const ROW_SAFETY = 20;
+const ROW_SAFETY = 25;
 const fitsRow = (c) => estimateHeight(c) <= ROW_SLOT - ROW_SAFETY;
 
 function challansDocument(list, settings, layoutOverride, forceMode) {
