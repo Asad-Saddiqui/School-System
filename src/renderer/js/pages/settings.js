@@ -5,7 +5,7 @@ pages.settings = {
     const self = pages.settings;
     const admin = state.user.role === 'Admin';
     const tabs = admin
-      ? [['school', 'School & challan'], ['rules', 'Fee rules'], ['backup', 'Backup & restore'], ['data', 'Sample / erase data'], ['audit', 'Activity log'], ['account', 'My account']]
+      ? [['school', 'School & challan'], ['rules', 'Fee rules'], ['updates', 'App updates'], ['backup', 'Backup & restore'], ['data', 'Sample / erase data'], ['audit', 'Activity log'], ['account', 'My account']]
       : [['account', 'My account']];
     if (!tabs.find(([id]) => id === self.tab)) self.tab = tabs[0][0];
     const body = h('div', {});
@@ -68,6 +68,35 @@ pages.settings = {
         { name: 'sibling_discount_enabled', label: 'Automatic sibling discount (from the 2nd child)', type: 'checkbox' },
         { name: 'sibling_discount_percent', label: 'Sibling discount %', type: 'number', min: 0, max: 100, hint: 'Applies to fee heads marked “eligible”, e.g. Tuition.' }
       ], 'Changes affect fees generated from now on.');
+    }
+    if (self.tab === 'updates') {
+      const info = (await window.native.info()).data;
+      const result = h('div', { style: 'margin-top:12px' });
+      const draw = (u) => {
+        if (!u) { result.replaceChildren(); return; }
+        result.replaceChildren(u.available
+          ? h('div', { class: 'alertbar' }, h('div', {}, h('b', {}, `Version ${u.latest} is available`), h('span', { class: 'muted' }, ` — released ${u.released || ''}`),
+            u.notes ? h('div', { class: 'muted' }, u.notes) : null), h('div', { class: 'spacer' }),
+            h('button', { class: 'btn primary', onclick: () => showUpdateBanner(u) }, u.canInstall ? 'Update now…' : 'Show update'))
+          : h('div', { class: 'good' }, `✔ You have the newest version (${u.current}). Checked ${new Date(u.checkedAt).toLocaleTimeString()}.`));
+        showUpdateBanner(u);
+      };
+      const check = h('button', { class: 'btn primary' }, 'Check for updates now');
+      check.addEventListener('click', async () => {
+        check.disabled = true; check.textContent = 'Checking…';
+        const r = await window.native.updateCheck();
+        check.disabled = false; check.textContent = 'Check for updates now';
+        if (!r.ok) { toast(r.error, 'err'); return; }
+        draw(r.data);
+      });
+      body.append(h('div', { class: 'card', style: 'max-width:820px' }, h('h3', {}, 'App updates'),
+        h('p', { class: 'muted' }, 'New versions are published on GitHub. The app looks for them when it starts, every 30 minutes while it is open, and whenever you come back to the window (GitHub may take up to 5 minutes to show a new version).'),
+        h('div', { class: 'row', style: 'margin-top:10px' }, h('div', {}, h('div', { class: 'muted', style: 'font-size:12px' }, 'Installed version'), h('b', { style: 'font-size:20px' }, info.version)), h('div', { class: 'spacer' }), check),
+        result,
+        info.portable ? h('p', { class: 'hint', style: 'margin-top:10px' }, 'This is the portable version: it cannot install updates by itself. Download the new file from the update page.') : null));
+      window.native.updateLast().then((r) => { if (r.ok && r.data) draw(r.data); });
+      settingsForm('Automatic updates', [{ name: 'auto_update', label: 'Install a newer version automatically when the app starts', type: 'checkbox' }],
+        'Your data (students, fees, payments, logo) is kept. If you prefer to choose the moment yourself, turn this off and use the “Update now” button.');
     }
     if (self.tab === 'backup') {
       const info = (await window.native.info()).data;

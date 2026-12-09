@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS = {
   sibling_discount_enabled: '0',
   sibling_discount_percent: '10',
   challan_layout: 'three',    // three | auto | separate
+  auto_update: '1',           // install a newer version automatically when the app starts
   school_logo: '',            // PNG data URL (resized by the app)
   challan_show_nil: '1',
   bank_name: '',

@@ -1,0 +1,8 @@
+{
+  "version": "2.1.1",
+  "released": "2026-12-09",
+  "notes": "Update test: only the version number changed (2.1.0 to 2.1.1). Includes automatic updates from GitHub.",
+  "installer": "installer/School-System-Setup-2.1.1.exe",
+  "sha256": "2de83e19a7d822941c8b68e9e28574b02ff18a0ea2d780f983f2d812e736fa5c",
+  "size": 93818249
+}

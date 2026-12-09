@@ -1,4 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell, nativeImage } = require('electron');
+const { spawn } = require('child_process');
+const upd = require('./core/update');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
@@ -37,6 +39,9 @@ function writeBrand() {
     return brand;
   } catch (_) { return readBrand(); }
 }
+const pushSplashStatus = (t) => {
+  if (splash && !splash.isDestroyed()) splash.webContents.executeJavaScript(`window.setStatus && window.setStatus(${JSON.stringify(t)})`).catch(() => {});
+};
 const pushBrandToSplash = (b) => {
   if (splash && !splash.isDestroyed()) splash.webContents.executeJavaScript(`window.setBrand && window.setBrand(${JSON.stringify(b.name)}, ${JSON.stringify(b.logo)})`).catch(() => {});
 };
@@ -55,6 +60,78 @@ function autoBackup() {
     const all = fs.readdirSync(backupDir()).filter((f) => f.endsWith('.db')).sort();
     for (const old of all.slice(0, Math.max(0, all.length - 15))) fs.unlinkSync(path.join(backupDir(), old));
   } catch (e) { console.error('Auto backup failed:', e.message); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Updates: the newest version is published in the GitHub repo (update.json + installer).
+// ---------------------------------------------------------------------------------------------
+const UPDATE_BASE = process.env.SCHOOL_UPDATE_BASE || upd.defaultBase();
+const UPDATE_ANY_HOST = !!process.env.SCHOOL_UPDATE_BASE; // tests only
+const isPortable = () => !!process.env.PORTABLE_EXECUTABLE_DIR;
+const canSelfUpdate = () => (app.isPackaged && process.platform === 'win32' && !isPortable()) || !!process.env.SCHOOL_UPDATE_FORCE;
+let lastUpdate = null;
+let lastUpdateCheck = 0;
+let notifiedVersion = '';
+const attemptFile = () => path.join(app.getPath('userData'), 'updates', 'attempt.json');
+
+async function updateCheck() {
+  const manifest = await upd.fetchManifest(UPDATE_BASE, { allowAnyHost: UPDATE_ANY_HOST });
+  lastUpdate = { ...upd.describe(app.getVersion(), manifest, UPDATE_BASE, UPDATE_ANY_HOST), portable: isPortable(), canInstall: canSelfUpdate(), page: upd.releasePage() };
+  lastUpdateCheck = Date.now();
+  return lastUpdate;
+}
+
+async function updateInstall(onProgress) {
+  const info = lastUpdate && lastUpdate.available ? lastUpdate : await updateCheck();
+  if (!info.available) throw new Error('You already have the newest version.');
+  if (!info.canInstall) throw new Error(info.portable ? 'The portable version cannot update itself. Download the new file instead.' : 'Automatic installation works only in the installed Windows app.');
+  const dir = path.join(app.getPath('userData'), 'updates');
+  fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, `School-System-Setup-${info.latest}.exe`);
+  await upd.downloadVerified(info.url, dest, { sha256: info.sha256, size: info.size, onProgress, allowAnyHost: UPDATE_ANY_HOST });
+  fs.writeFileSync(attemptFile(), JSON.stringify({ version: info.latest, at: Date.now() }));
+  if (db) db.save();
+  if (process.env.SCHOOL_UPDATE_DRYRUN) { // tests: record what would be started instead of running it
+    fs.writeFileSync(process.env.SCHOOL_UPDATE_DRYRUN, JSON.stringify({ file: dest, args: ['/S', '--updated', '--force-run'] }));
+    return { started: false, dryRun: true, file: dest };
+  }
+  // /S = silent, --force-run = start the app again when finished. Data lives in the user-data folder and is untouched.
+  spawn(dest, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+  setTimeout(() => app.quit(), 600);
+  return { started: true, file: dest };
+}
+
+/** Looks for a new version now and then, and tells the open window about it (once per version). */
+async function pollUpdates() {
+  try {
+    const info = await updateCheck();
+    if (info.available && notifiedVersion !== info.latest && mainWin && !mainWin.isDestroyed()) {
+      notifiedVersion = info.latest;
+      mainWin.webContents.send('update:available', info);
+    }
+  } catch (_) { /* offline: try again later */ }
+}
+function startUpdateWatcher() {
+  setTimeout(pollUpdates, 8000);
+  setInterval(pollUpdates, 30 * 60 * 1000);
+  if (mainWin) mainWin.on('focus', () => { if (Date.now() - lastUpdateCheck > 5 * 60 * 1000) pollUpdates(); });
+}
+/** Before the window opens: install a waiting update automatically (if the setting is on). */
+async function autoUpdateAtStart() {
+  try {
+    const s = require('./core/util').getSettings(db);
+    if (s.auto_update !== '1' || !canSelfUpdate()) return false;
+    let tried = null;
+    try { tried = JSON.parse(fs.readFileSync(attemptFile(), 'utf8')); } catch (_) { /* first time */ }
+    pushSplashStatus('Checking for updates…');
+    const info = await updateCheck();
+    if (!info.available) return false;
+    if (tried && tried.version === info.latest && Date.now() - tried.at < 24 * 3600 * 1000) return false; // already tried today: do not loop
+    pushSplashStatus(`Updating to version ${info.latest}…`);
+    const r = await updateInstall((p) => { if (p.total) pushSplashStatus(`Downloading update… ${Math.round((p.received / p.total) * 100)}%`); });
+    if (r.started) { pushSplashStatus('Installing — the app will reopen…'); return true; }
+  } catch (e) { console.error('Auto update skipped:', e.message); }
+  return false;
 }
 
 function friendly(e) {
@@ -205,6 +282,16 @@ function registerIpc() {
     return { ok: true, data: {} };
   });
 
+  ipcMain.handle('update:check', async () => {
+    try { return { ok: true, data: await updateCheck() }; } catch (e) { return { ok: false, error: `Could not check for updates: ${e.message}` }; }
+  });
+  ipcMain.handle('update:last', () => ({ ok: true, data: lastUpdate }));
+  ipcMain.handle('update:install', async (e) => {
+    if (!currentUser || currentUser.role !== 'Admin') return { ok: false, error: 'Only an Admin can update the app.' };
+    try { return { ok: true, data: await updateInstall((p) => e.sender.send('update:progress', p)) }; } catch (err) { return { ok: false, error: friendly(err) }; }
+  });
+  ipcMain.handle('update:page', () => { shell.openExternal(upd.releasePage()); return { ok: true, data: {} }; });
+
   ipcMain.handle('brand:get', () => ({ ok: true, data: readBrand() }));
   ipcMain.handle('logo:pick', async () => {
     try {
@@ -225,7 +312,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:info', () => ({
-    ok: true, data: { version: app.getVersion(), dbPath: dbFile(), backupDir: backupDir(), proofDir: proofDir() }
+    ok: true, data: { version: app.getVersion(), dbPath: dbFile(), backupDir: backupDir(), proofDir: proofDir(), portable: isPortable() }
   }));
 }
 
@@ -268,7 +355,9 @@ app.whenReady().then(async () => {
     db = await openDb(dbFile());
     api = createApi(db);
     registerIpc();
+    if (await autoUpdateAtStart()) return;
     await createMain();
+    startUpdateWatcher();
     pushBrandToSplash(writeBrand());
   } catch (e) {
     dialog.showErrorBox('School System could not start', String(e && e.message || e));

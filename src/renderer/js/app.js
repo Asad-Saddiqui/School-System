@@ -92,11 +92,39 @@ function renderShell() {
       h('h1', { id: 'page-title' }, ''),
       h('div', { class: 'session-pick' }, 'Session', sessionSel),
       h('div', { class: 'who' }, h('div', {}, state.user.full_name), h('div', {}, state.user.role))),
+    h('div', { id: 'update-slot' }),
     h('div', { class: 'content', id: 'content' }));
   app.replaceChildren(h('div', { class: 'shell' }, sidebar, main));
   refreshSessionSelect();
   go('dashboard');
+  window.native.updateLast().then((r) => { if (r.ok && r.data) showUpdateBanner(r.data); });
 }
+
+/* ---------- app updates ---------- */
+let updateProgressHook = null;
+function showUpdateBanner(info) {
+  const slot = $('#update-slot');
+  if (!slot) return;
+  if (!info || !info.available || !state.user || state.user.role !== 'Admin') { slot.replaceChildren(); return; }
+  const msg = h('div', {}, h('b', {}, `Version ${info.latest} is available`), h('span', { class: 'muted' }, ` (you have ${info.current})`),
+    info.notes ? h('div', { class: 'muted', style: 'font-size:12.5px' }, info.notes) : null);
+  const go_ = h('button', { class: 'btn small primary' }, info.canInstall ? 'Update now' : 'Open download page');
+  const later = h('button', { class: 'btn small ghost', onclick: () => slot.replaceChildren() }, 'Later');
+  go_.addEventListener('click', async () => {
+    if (!info.canInstall) { window.native.updatePage(); return; }
+    go_.disabled = true; later.disabled = true;
+    const note = h('div', { class: 'muted', style: 'font-size:12.5px' }, 'Downloading…');
+    msg.append(note);
+    updateProgressHook = (p) => { if (p.total) note.textContent = `Downloading… ${Math.round((p.received / p.total) * 100)}%`; };
+    const r = await window.native.updateInstall();
+    updateProgressHook = null;
+    if (!r.ok) { toast(r.error, 'err'); go_.disabled = false; later.disabled = false; note.remove(); return; }
+    note.textContent = r.data.dryRun ? 'Downloaded and verified (test mode).' : 'Installing… the app will close and reopen by itself.';
+  });
+  slot.replaceChildren(h('div', { class: 'updatebar' }, msg, h('div', { class: 'spacer' }), go_, later));
+}
+window.native.onUpdate((info) => showUpdateBanner(info));
+window.native.onUpdateProgress((p) => { if (updateProgressHook) updateProgressHook(p); });
 
 function refreshSessionSelect() {
   const sel = $('#session-select');
