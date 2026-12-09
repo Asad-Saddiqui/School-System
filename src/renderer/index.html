@@ -1,289 +1,30 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
-  <title>Sky Link Management</title>
-  <link rel="stylesheet" href="css/app.css" />
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; frame-src about:">
+<title>School System</title>
+<link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
-  <!-- Custom title bar (frameless window) -->
-  <div class="titlebar" id="titlebar">
-    <div class="titlebar-drag">
-      <div class="titlebar-brand">
-        <img class="titlebar-logo" src="assets/logo.png" alt="" />
-        <span id="titlebar-school-name" class="titlebar-text">Sky Link Management</span>
-      </div>
-    </div>
-    <div class="titlebar-controls">
-      <button type="button" class="win-btn" id="win-min" title="Minimize">─</button>
-      <button type="button" class="win-btn" id="win-max" title="Maximize">☐</button>
-      <button type="button" class="win-btn win-close" id="win-close" title="Close">✕</button>
-    </div>
-  </div>
-
-  <div class="app-body">
-    <!-- Shared splash-style background for splash / setup / login -->
-    <div id="auth-bg" class="auth-bg" aria-hidden="true">
-      <div class="splash-aurora">
-        <span class="splash-orb o1"></span>
-        <span class="splash-orb o2"></span>
-        <span class="splash-orb o3"></span>
-        <span class="splash-grid"></span>
-      </div>
-    </div>
-
-    <!-- Splash -->
-    <div id="splash-screen" class="splash-screen" aria-hidden="false">
-      <div class="splash-core">
-        <div class="splash-ring r1"></div>
-        <div class="splash-ring r2"></div>
-        <div class="splash-ring r3"></div>
-        <div class="splash-logo-wrap">
-          <img class="splash-logo" src="assets/logo.png" alt="Sky Link" />
-        </div>
-      </div>
-      <div class="splash-copy">
-        <h1 class="splash-title">Sky Link Institute</h1>
-        <p class="splash-sub">Of Technology Muzaffarabad</p>
-        <p class="splash-tag">Student &amp; Fee Management System</p>
-        <div class="splash-progress" aria-hidden="true"><span class="splash-progress-bar"></span></div>
-      </div>
-    </div>
-
-    <!-- First-time setup -->
-    <div id="setup-screen" class="login-screen auth-enter hidden">
-      <div class="login-card setup-card">
-        <div class="login-brand">
-          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
-          <h1>Initial Setup</h1>
-          <p>Sky Link Institute Of Technology Muzaffarabad</p>
-        </div>
-        <div class="setup-steps" aria-hidden="true">
-          <span class="setup-step-dot active" id="su-dot-1"></span>
-          <span class="setup-step-line"></span>
-          <span class="setup-step-dot" id="su-dot-2"></span>
-        </div>
-        <form id="setup-form" autocomplete="off">
-          <div id="su-step-1" class="setup-pane">
-            <div class="section-title">Step 1 — Institute</div>
-            <div class="form-group">
-              <label for="su-school">Institute Name <span class="req">*</span></label>
-              <input id="su-school" type="text" required />
-            </div>
-            <div class="form-row cols-2">
-              <div class="form-group">
-                <label for="su-code">Short Code</label>
-                <input id="su-code" type="text" />
-              </div>
-              <div class="form-group">
-                <label for="su-phone">Phone</label>
-                <input id="su-phone" type="text" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label for="su-address">Address</label>
-              <input id="su-address" type="text" />
-            </div>
-            <div id="setup-error-1" class="form-error hidden"></div>
-            <button type="button" class="btn btn-primary btn-block" id="su-next">Continue</button>
-          </div>
-
-          <div id="su-step-2" class="setup-pane hidden">
-            <div class="section-title">Step 2 — Admin &amp; Recovery</div>
-            <div class="form-group">
-              <label for="su-fullname">Full Name <span class="req">*</span></label>
-              <input id="su-fullname" type="text" placeholder="Your full name" />
-            </div>
-            <div class="form-group">
-              <label for="su-user">Username <span class="req">*</span></label>
-              <input id="su-user" type="text" placeholder="admin" />
-            </div>
-            <div class="form-row cols-2">
-              <div class="form-group">
-                <label for="su-pass">Password <span class="req">*</span></label>
-                <input id="su-pass" type="password" minlength="4" />
-              </div>
-              <div class="form-group">
-                <label for="su-pass2">Confirm <span class="req">*</span></label>
-                <input id="su-pass2" type="password" minlength="4" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label for="su-q">Recovery Question <span class="req">*</span></label>
-              <select id="su-q"></select>
-            </div>
-            <div class="form-group">
-              <label for="su-a">Your Answer <span class="req">*</span></label>
-              <input id="su-a" type="text" placeholder="Remember this answer" />
-            </div>
-            <label class="check-row">
-              <input type="checkbox" id="su-sample" />
-              <span>Load sample students &amp; fee data</span>
-            </label>
-            <div id="setup-error" class="form-error hidden"></div>
-            <div class="setup-actions">
-              <button type="button" class="btn btn-secondary" id="su-back">Back</button>
-              <button type="submit" class="btn btn-primary grow">Complete Setup</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Login -->
-    <div id="login-screen" class="login-screen auth-enter hidden">
-      <div class="login-card">
-        <div class="login-brand">
-          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
-          <h1>Sky Link Institute</h1>
-          <p>Of Technology Muzaffarabad</p>
-        </div>
-        <form id="login-form" autocomplete="off">
-          <div class="form-group">
-            <label for="login-username">Username</label>
-            <input id="login-username" type="text" required placeholder="Username" />
-          </div>
-          <div class="form-group">
-            <label for="login-password">Password</label>
-            <input id="login-password" type="password" required placeholder="••••••••" />
-          </div>
-          <div id="login-error" class="form-error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-block">Sign In</button>
-        </form>
-        <p class="login-hint">
-          <button type="button" class="link-btn" id="btn-forgot">Forgot password?</button>
-          <span class="login-hint-sep">·</span>
-          <button type="button" class="link-btn" id="btn-forgot-user">Forgot username?</button>
-        </p>
-      </div>
-    </div>
-
-    <!-- Forgot password -->
-    <div id="forgot-screen" class="login-screen auth-enter hidden">
-      <div class="login-card">
-        <div class="login-brand">
-          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
-          <h1>Reset Password</h1>
-          <p id="fg-brand-sub">Answer your recovery question</p>
-        </div>
-        <form id="forgot-form" autocomplete="off">
-          <div class="form-group" id="fg-step-user">
-            <label for="fg-user">Username</label>
-            <input id="fg-user" type="text" required />
-          </div>
-          <div id="fg-step-reset" class="hidden">
-            <div class="recovery-q" id="fg-question"></div>
-            <p class="muted hidden" id="fg-hint" style="margin:0 0 10px"></p>
-            <div class="form-group">
-              <label for="fg-answer" id="fg-answer-label">Your Answer</label>
-              <input id="fg-answer" type="password" autocomplete="off" />
-            </div>
-            <div class="form-group">
-              <label for="fg-pass">New Password</label>
-              <input id="fg-pass" type="password" minlength="4" />
-            </div>
-            <div class="form-group">
-              <label for="fg-pass2">Confirm Password</label>
-              <input id="fg-pass2" type="password" minlength="4" />
-            </div>
-          </div>
-          <div id="forgot-error" class="form-error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-block" id="fg-submit">Continue</button>
-          <p class="login-hint">
-            <button type="button" class="link-btn" id="btn-back-login">Back to Sign In</button>
-          </p>
-        </form>
-      </div>
-    </div>
-
-    <!-- Forgot username -->
-    <div id="forgot-user-screen" class="login-screen auth-enter hidden">
-      <div class="login-card">
-        <div class="login-brand">
-          <img class="brand-logo" src="assets/logo.png" alt="Sky Link" />
-          <h1>Recover Username</h1>
-          <p id="fu-brand-sub">Enter your full name to find your account</p>
-        </div>
-        <form id="forgot-user-form" autocomplete="off">
-          <div id="fu-step-name">
-            <div class="form-group">
-              <label for="fu-fullname">Full Name</label>
-              <input id="fu-fullname" type="text" required placeholder="Enter your full name" />
-            </div>
-          </div>
-          <div id="fu-step-verify" class="hidden">
-            <div class="recovery-q" id="fu-question"></div>
-            <p class="muted hidden" id="fu-hint" style="margin:0 0 10px"></p>
-            <div class="form-group">
-              <label for="fu-answer" id="fu-answer-label">Your Answer</label>
-              <input id="fu-answer" type="password" autocomplete="off" />
-            </div>
-          </div>
-          <div id="fu-step-result" class="hidden">
-            <div class="username-result-box" id="fu-result-box"></div>
-          </div>
-          <div id="forgot-user-error" class="form-error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-block" id="fu-submit">Continue</button>
-          <p class="login-hint">
-            <button type="button" class="link-btn" id="btn-back-login-2">Back to Sign In</button>
-            <span class="login-hint-sep">·</span>
-            <button type="button" class="link-btn" id="btn-goto-forgot">Forgot Password?</button>
-          </p>
-        </form>
-      </div>
-    </div>
-
-    <div id="app-shell" class="app-shell hidden">
-      <aside class="sidebar" id="sidebar">
-        <div class="sidebar-brand">
-          <img class="brand-logo sm" src="assets/logo.png" alt="" />
-          <div class="sidebar-brand-copy">
-            <strong id="sidebar-school-name">Sky Link</strong>
-            <span id="sidebar-school-tag">Fee Management</span>
-          </div>
-        </div>
-        <nav class="sidebar-nav custom-scroll" id="sidebar-nav"></nav>
-        <div class="sidebar-footer">
-          <span class="workspace-label">SCHOOL WORKSPACE</span>
-          <span class="workspace-status">Offline ready <span aria-hidden="true">&middot;</span> Data saved locally</span>
-        </div>
-      </aside>
-
-      <div class="main-area">
-        <header class="topbar">
-          <div class="topbar-left">
-            <span class="topbar-eyebrow">School management</span>
-            <h2 id="page-title">Dashboard</h2>
-          </div>
-          <div class="topbar-right">
-            <button class="backup-indicator hidden" id="backup-indicator" data-state="warning" title="Open Backup & Restore">Backup status</button>
-            <span id="user-badge" class="user-badge"></span>
-            <button class="btn btn-ghost btn-sm" id="btn-logout">Logout</button>
-          </div>
-        </header>
-        <main class="content custom-scroll" id="content">
-          <div class="loading-state">Loading…</div>
-        </main>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-root"></div>
-  <div id="toast-root" class="toast-root"></div>
-
-  <script src="js/utils.js"></script>
-  <script src="js/components.js"></script>
-  <script src="js/challan.js"></script>
+  <div id="app"></div>
+  <div id="toasts"></div>
+  <script src="js/ui.js"></script>
+  <script src="js/charts.js"></script>
   <script src="js/pages/dashboard.js"></script>
   <script src="js/pages/sessions.js"></script>
+  <script src="js/pages/feesetup.js"></script>
+  <script src="js/pages/guardians.js"></script>
   <script src="js/pages/students.js"></script>
-  <script src="js/pages/fee-structures.js"></script>
+  <script src="js/pages/promotion.js"></script>
   <script src="js/pages/discounts.js"></script>
+  <script src="js/pages/proofs.js"></script>
+  <script src="js/pages/challans.js"></script>
+  <script src="js/pages/payments.js"></script>
   <script src="js/pages/expenses.js"></script>
   <script src="js/pages/reports.js"></script>
-  <script src="js/pages/guide.js"></script>
+  <script src="js/pages/users.js"></script>
+  <script src="js/pages/settings.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

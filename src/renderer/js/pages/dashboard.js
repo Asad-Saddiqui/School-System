@@ -1,112 +1,93 @@
-const Pages = {};
-
-Pages.dashboard = {
+pages.dashboard = {
   title: 'Dashboard',
   async render(root) {
-    root.innerHTML = '<div class="loading-state">Loading dashboard…</div>';
-    try {
-      const [stats, charts] = await Promise.all([
-        Utils.api(window.api.dashboard.stats),
-        Utils.api(window.api.dashboard.charts)
-      ]);
-      const s = stats.students;
-      const f = stats.fees;
-      const expenses = stats.expenses;
-      const netAfterExpenses = f.total_collected - (expenses?.total || 0);
-      const today = new Date().toLocaleDateString(undefined, {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-      });
-      const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
-      const icons = {
-        receipt: icon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 7h6M9 11h6M9 15h3"/>'),
-        wallet: icon('<path d="M20 8H5a2 2 0 0 1 0-4h13v4M5 8H3v12h17V8Z"/><path d="M20 12h-6v4h6M16 14h.01"/>'),
-        clock: icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-        discount: icon('<path d="M20 12 12 20 3 11V3h8l9 9Z"/><circle cx="7.5" cy="7.5" r="1"/>'),
-        expense: icon('<path d="M3 7h18v14H3zM7 7V3h10v4M3 12h18M10 12v3h4v-3"/>'),
-        trend: icon('<path d="m3 17 6-6 4 4 8-10M15 5h6v6"/>'),
-        student: icon('<circle cx="10" cy="7" r="3"/><path d="M4 21v-3a6 6 0 0 1 12 0v3M19 8v6M16 11h6"/>'),
-        guardians: icon('<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-3-5"/>'),
-        report: icon('<path d="M4 3h16v18H4zM8 16v-4M12 16V7M16 16v-6"/>'),
-        arrow: icon('<path d="M4 12h16m-5-5 5 5-5 5"/>'),
-        calendar: icon('<path d="M4 5h16v16H4zM8 3v4M16 3v4M4 10h16"/>')
-      };
-      const metric = (label, value, note, type, symbol) => `
-        <div class="stat-card ${type}">
-          <div class="stat-card-heading"><div class="label">${label}</div><span class="stat-icon">${icons[symbol]}</span></div>
-          <div class="value">${Utils.money(value)}</div><div class="card-note">${note}</div>
-        </div>`;
-      const action = (label, note, nav, tab, symbol) => `
-        <button class="quick-action" data-nav="${nav}"${tab ? ` data-tab="${tab}"` : ''}>
-          <span class="quick-action-icon">${icons[symbol]}</span>
-          <span class="quick-action-copy"><strong>${label}</strong><span>${note}</span></span>
-          <span class="quick-action-arrow">${icons.arrow}</span>
-        </button>`;
-
-      root.innerHTML = `
-        <div class="dash-hero">
-          <div class="dash-hero-copy">
-            <span class="dash-eyebrow">YOUR SCHOOL, CONNECTED</span>
-            <h3>School at a glance</h3>
-            <p>A clear view of students, fees, and everyday operations.</p>
-          </div>
-          <div class="dash-hero-actions">
-            <span class="dash-date">${icons.calendar}${Utils.esc(today)}</span>
-            <button class="btn btn-hero" data-nav="reports">Open Reports ${icons.arrow}</button>
-          </div>
-        </div>
-
-        <div class="dash-section-heading">
-          <div><div class="section-title">Financial Summary</div><p>All-time totals from non-cancelled vouchers and recorded expenses</p></div>
-          <span class="dash-period">All time</span>
-        </div>
-        <div class="stat-grid dash-financial-grid">
-          ${metric('Total Fee Billed', f.total_billed, 'Generated vouchers', 'info', 'receipt')}
-          ${metric('Fee Collected', f.total_collected, 'Payments received', 'success', 'wallet')}
-          ${metric('Fee Outstanding', f.total_outstanding, 'Unpaid balance', 'danger', 'clock')}
-          ${metric('Discounts Given', f.total_discounts, 'On generated vouchers', 'warning', 'discount')}
-          ${expenses ? `${metric('Total Expenses', expenses.total, 'Recorded operating costs', '', 'expense')}
-          ${metric('Collected After Expenses', netAfterExpenses, 'Fees collected less expenses', netAfterExpenses >= 0 ? 'success' : 'danger', 'trend')}` : ''}
-        </div>
-
-        <div class="dash-section-heading">
-          <div><div class="section-title">Student Overview</div><p>Current enrollment and recent admissions</p></div>
-        </div>
-        <div class="stat-grid dash-student-grid">
-          <div class="stat-card"><div class="label">Total Students</div><div class="value">${Utils.esc(s.total)}</div><div class="card-note">All student records</div></div>
-          <div class="stat-card success"><div class="label">Active Students</div><div class="value">${Utils.esc(s.active)}</div><div class="card-note">Currently enrolled</div></div>
-          <div class="stat-card warning"><div class="label">Inactive Students</div><div class="value">${Utils.esc(s.inactive)}</div><div class="card-note">Inactive enrollment</div></div>
-          <div class="stat-card info"><div class="label">New This Month</div><div class="value">${Utils.esc(s.new_admissions)}</div><div class="card-note">Recent admissions</div></div>
-        </div>
-
-        <div class="dash-section-heading">
-          <div><div class="section-title">Quick Actions</div><p>Jump to common school tasks</p></div>
-        </div>
-        <div class="quick-actions" id="quick-actions">
-          ${action('Add Student', 'New admission', 'students-sec', 'students', 'student')}
-          ${action('Manage Guardians', 'Family links', 'students-sec', 'guardians', 'guardians')}
-          ${action('Generate Vouchers', 'Monthly fee bills', 'fees', 'vouchers', 'receipt')}
-          ${action('Collect Fee', 'Record a payment', 'collection', 'collection', 'wallet')}
-          ${expenses ? action('Add Expense', 'Record school costs', 'collection', 'expenses', 'expense') : ''}
-          ${action('View Reports', 'School analytics', 'reports', '', 'report')}
-        </div>
-
-        <div class="dash-section-heading">
-          <div><div class="section-title">Trends &amp; Analytics</div><p>Recent fee collections and class activity</p></div>
-        </div>
-        <div class="charts-grid">
-          <div class="panel chart-card"><div class="chart-heading"><h3>Students per Class</h3><span>Enrollment</span></div>${Components.barChart(charts.students_per_class)}</div>
-          <div class="panel chart-card"><div class="chart-heading"><h3>Monthly Fee Collection</h3><span>Payments</span></div>${Components.barChart(charts.monthly_collection)}</div>
-          <div class="panel chart-card"><div class="chart-heading"><h3>Paid vs Outstanding</h3><span>Fee balance</span></div>${Components.paidOutstandingChart(charts.paid_vs_outstanding)}</div>
-          <div class="panel chart-card"><div class="chart-heading"><h3>Class-Wise Fee Collection</h3><span>By class</span></div>${Components.barChart(charts.class_wise_collection)}</div>
-          ${charts.monthly_expenses ? `<div class="panel chart-card"><div class="chart-heading"><h3>Monthly Expenses</h3><span>Operating costs</span></div>${Components.barChart(charts.monthly_expenses)}</div>` : ''}
-        </div>
-      `;
-
-      root.querySelectorAll('[data-nav]').forEach((btn) => {
-        btn.onclick = () => App.navigate(btn.dataset.nav, btn.dataset.tab);
-      });
-    } catch (e) {
-      root.innerHTML = `<div class="error-state">${Utils.esc(e.message)}</div>`;
+    if (!state.sessionId) {
+      root.append(h('div', { class: 'card' },
+        h('h3', {}, 'Let’s get started'),
+        h('p', { class: 'muted' }, 'Follow these steps once: '),
+        h('ol', { style: 'margin:10px 0 0 20px; line-height:1.9' },
+          h('li', {}, 'Create a Session (Sessions page).'),
+          h('li', {}, 'Add Classes & Sections, then set the Fee structure (Classes & Fees).'),
+          h('li', {}, 'Add Guardians and Students.'),
+          h('li', {}, 'Generate fees and challans for a month, then collect payments.')),
+        state.user.role === 'Admin' ? h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', onclick: () => go('sessions') }, 'Create first session')) : null));
+      return;
     }
+    const d = await api('dashboard.summary', { session_id: state.sessionId });
+    const admin = d.show_expenses;
+    const net = d.income - d.expense;
+    const netMonth = d.this_month - d.expense_month;
+    const kpi = (cls, label, value, vcls = '', sub = '') => h('div', { class: `stat ${cls}` }, h('div', { class: 'k' }, label), h('div', { class: `v ${vcls}` }, value), sub ? h('div', { class: 'sub' }, sub) : null);
+    const session = currentSession();
+
+    if (d.proofs_pending) {
+      root.append(h('div', { class: 'alertbar' }, h('b', {}, `${d.proofs_pending} bank proof${d.proofs_pending > 1 ? 's' : ''} waiting to be verified`), h('div', { class: 'spacer' }),
+        h('button', { class: 'btn small', onclick: () => { pages.challans.pay = 'Proof'; go('challans'); } }, 'Review now')));
+    }
+
+    root.append(
+      h('div', { class: 'kpi-row' },
+        kpi('in', 'Received today', money(d.today), 'good', admin ? `Spent today ${money(d.expense_today)}` : ''),
+        kpi('in', 'Received this month', money(d.this_month), 'good'),
+        admin ? kpi('out', 'Expenses this month', money(d.expense_month), '') : kpi('', 'Families with dues', num(d.defaulters), d.defaulters ? 'bad' : ''),
+        admin ? kpi('', 'Net this month', money(netMonth), netMonth >= 0 ? 'good' : 'bad', netMonth >= 0 ? 'Surplus' : 'Deficit') : kpi('', 'Students', num(d.students), '', `${num(d.guardians)} families`)),
+      h('div', { class: 'kpi-row' },
+        kpi('in', `Fees received · ${session.name}`, money(d.income), 'good', `Billed ${money(d.billed)}`),
+        admin ? kpi('out', `Expenses · ${session.name}`, money(d.expense)) : kpi('', 'Billed this session', money(d.billed)),
+        admin ? kpi('', `Net · ${session.name}`, money(net), net >= 0 ? 'good' : 'bad', net >= 0 ? 'Surplus' : 'Deficit') : kpi('', 'Collected (this session)', money(d.collected), 'good'),
+        kpi('warn', 'Outstanding dues', money(d.pending_total), d.pending_total ? 'warn' : 'good', `${num(d.defaulters)} families · ${num(d.students)} students`)));
+
+    // ---- charts ----
+    const labels = d.months.map((m) => m.label);
+    const cashSeries = [{ name: 'Fees received', color: 'var(--s1)', values: d.months.map((m) => m.income) }];
+    if (admin) cashSeries.push({ name: 'Expenses', color: 'var(--s2)', values: d.months.map((m) => m.expense) });
+    const cashTable = { columns: [{ label: 'Month', key: 'month' }, { label: 'Fees received', key: 'income', money: true }, ...(admin ? [{ label: 'Expenses', key: 'expense', money: true }, { label: 'Net', key: 'net', money: true }] : [])],
+      rows: d.months.map((m) => ({ month: m.full, income: m.income, expense: m.expense, net: m.income - m.expense })) };
+
+    const statusTable = d.feeStatus ? { columns: [{ label: 'Status', key: 'label' }, { label: 'Challans', key: 'n', right: true }, { label: 'Still due', key: 'amount', money: true }],
+      rows: [['Paid', 'paid'], ['Partly paid', 'partial'], ['Unpaid', 'unpaid']].map(([label, k]) => ({ label, n: d.feeStatus[k].n, amount: d.feeStatus[k].amount })) } : null;
+
+    root.append(h('div', { class: 'dash-grid c3' },
+      chartCard({ title: admin ? 'Money in vs money out' : 'Fees received', sub: `By calendar month, ${session.name}`, chart: barChart({ labels, series: cashSeries }), table: cashTable }),
+      chartCard({ title: 'Fee status', sub: d.feeStatus ? `Challans of ${d.feeStatus.label}` : 'No challans yet', chart: d.feeStatus ? statusBar(d.feeStatus) : h('div', { class: 'empty' }, 'Generate challans to see this.'), table: statusTable })));
+
+    const dayLabels = d.days.map((x) => `${Number(x.date.slice(8))} ${MON[Number(x.date.slice(5, 7)) - 1]}`);
+    const daySeries = [{ name: 'Fees received', color: 'var(--s1)', values: d.days.map((x) => x.income) }];
+    if (admin) daySeries.push({ name: 'Expenses', color: 'var(--s2)', values: d.days.map((x) => x.expense) });
+    const dayTable = { columns: [{ label: 'Date', key: 'date' }, { label: 'Fees received', key: 'income', money: true }, ...(admin ? [{ label: 'Expenses', key: 'expense', money: true }] : [])], rows: d.days.slice().reverse() };
+    const methodItems = d.methods.map((m, i) => ({ label: m.label, value: m.value, color: SERIES[i % SERIES.length] }));
+    root.append(h('div', { class: 'dash-grid c3' },
+      chartCard({ title: 'Last 30 days', sub: 'Daily money in' + (admin ? ' and out' : ''), chart: lineChart({ labels: dayLabels, tipLabels: d.days.map((x) => fmtDate(x.date)), series: daySeries }), table: dayTable }),
+      chartCard({ title: 'How fees are paid', sub: `Received in ${session.name}`, chart: donut({ items: methodItems, centerLabel: 'Received' }), table: { columns: [{ label: 'Method', key: 'label' }, { label: 'Amount', key: 'value', money: true }], rows: d.methods } })));
+
+    const exp = d.expenseByHead.slice(0, 7);
+    const rest = d.expenseByHead.slice(7).reduce((n, x) => n + x.value, 0);
+    const expItems = rest ? [...exp, { label: 'Other categories', value: rest }] : exp;
+    const clsRows = d.classes.map((c) => ({ label: c.class_name, collected: c.collected, pending: c.pending, net: c.net, students: c.students }));
+    const row3 = [
+      admin ? chartCard({ title: 'Where the money goes', sub: `Expenses by category, ${session.name}`, chart: hbars({ items: expItems, color: 'var(--s2)' }), table: { columns: [{ label: 'Category', key: 'label' }, { label: 'Spent', key: 'value', money: true }], rows: d.expenseByHead } }) : null,
+      chartCard({ title: 'Classes: collected vs pending', sub: 'Fees billed to each class this session',
+        chart: barChart({ labels: clsRows.map((c) => c.label), series: [{ name: 'Collected', color: 'var(--s1)', values: clsRows.map((c) => c.collected) }, { name: 'Pending', color: 'var(--s4)', values: clsRows.map((c) => Math.max(c.pending, 0)) }] }),
+        table: { columns: [{ label: 'Class', key: 'label' }, { label: 'Students', key: 'students', right: true }, { label: 'Net billed', key: 'net', money: true }, { label: 'Collected', key: 'collected', money: true }, { label: 'Pending', key: 'pending', money: true }], rows: clsRows } })
+    ].filter(Boolean);
+    root.append(h('div', { class: 'dash-grid' }, row3));
+
+    const defaulterCard = h('div', { class: 'card chartcard' }, h('div', { class: 'cc-head' }, h('div', {}, h('h3', {}, 'Largest dues'), h('div', { class: 'hint' }, 'Families that owe the most')),
+      h('button', { class: 'btn small ghost', onclick: () => { pages.reports.name = 'defaulters'; go('reports'); } }, 'All')),
+    d.topDefaulters.length ? hbars({ items: d.topDefaulters.map((x) => ({ label: x.guardian, value: x.due, note: `${x.children} · oldest ${x.oldest}` })), color: 'var(--s4)' }) : h('div', { class: 'empty' }, 'No dues. 🎉'));
+    const recentCard = h('div', { class: 'card chartcard' }, h('div', { class: 'cc-head' }, h('div', {}, h('h3', {}, 'Latest activity'), h('div', { class: 'hint' }, 'Newest payments' + (admin ? ' and expenses' : '')))),
+      h('table', { class: 'mini' }, h('tbody', {},
+        d.recent.map((p) => h('tr', {}, h('td', {}, h('span', { class: 'good' }, '▲ '), p.guardian_name), h('td', { class: 'muted' }, fmtDate(p.paid_on)), h('td', { class: 'right good' }, `+${money(p.amount)}`))),
+        d.recentExpenses.map((e) => h('tr', {}, h('td', {}, h('span', { style: 'color:var(--s2)' }, '▼ '), `${e.head_name}${e.paid_to ? ` · ${e.paid_to}` : ''}`), h('td', { class: 'muted' }, fmtDate(e.spent_on)), h('td', { class: 'right', style: 'color:var(--s2)' }, `−${money(e.amount)}`))))),
+      !d.recent.length && !d.recentExpenses.length ? h('div', { class: 'empty' }, 'Nothing yet.') : null);
+    root.append(h('div', { class: 'dash-grid' }, defaulterCard, recentCard));
+
+    root.append(h('div', { class: 'dash-grid' },
+      chartCard({ title: 'Students per class', sub: `Active in ${session.name}`, chart: hbars({ items: d.byClass, color: 'var(--s3)', format: num }), table: { columns: [{ label: 'Class', key: 'label' }, { label: 'Students', key: 'value', right: true }], rows: d.byClass } }),
+      h('div', { class: 'card chartcard' }, h('h3', {}, 'Quick actions'), h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { class: 'btn primary', onclick: () => go('payments') }, 'Collect payment'),
+        h('button', { class: 'btn', onclick: () => go('challans') }, 'Fees & challans'),
+        admin ? h('button', { class: 'btn', onclick: () => go('expenses') }, 'Add expense') : null,
+        h('button', { class: 'btn', onclick: () => go('students') }, 'Students')))));
   }
 };

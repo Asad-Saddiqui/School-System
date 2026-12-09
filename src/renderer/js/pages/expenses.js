@@ -1,188 +1,106 @@
-Pages.expenses = {
+pages.expenses = {
   title: 'Expenses',
+  tab: 'list',
+  filters: { from: '', to: '', head_id: '', q: '' },
   async render(root) {
-    const categories = [
-      'Salaries', 'Utilities', 'Rent', 'Supplies', 'Repairs & Maintenance',
-      'Transport', 'Cleaning', 'Internet', 'Other'
-    ];
-    const methods = ['Cash', 'Bank', 'Online Transfer', 'Cheque', 'Other'];
-    let rows = [];
+    const self = pages.expenses;
+    const body = h('div', {});
+    root.append(tabsBar([{ id: 'list', label: 'Expenses' }, { id: 'heads', label: 'Categories' }], self.tab, (t) => { self.tab = t; renderPage(); }), body);
+    const heads = await api('expense.heads');
 
-    root.innerHTML = `
-      <div class="page-header">
-        <div><p>Record, review, and export school operating expenses.</p></div>
-        <div class="btn-group">
-          <button class="btn btn-secondary" id="btn-export">Export CSV</button>
-          <button class="btn btn-primary" id="btn-add">+ Add Expense</button>
-        </div>
-      </div>
-      <div class="panel">
-        <div class="filter-bar">
-          <div class="form-group grow"><label>Search</label>
-            <input id="f-q" placeholder="Category, description, payee, reference" /></div>
-          <div class="form-group"><label>From</label><input id="f-from" type="date" /></div>
-          <div class="form-group"><label>To</label><input id="f-to" type="date" /></div>
-          <div class="form-group"><label>Payment Method</label>
-            <select id="f-method"><option value="">All</option>${methods.map((method) =>
-              `<option value="${method}">${method}</option>`).join('')}</select></div>
-          <div class="form-group"><label>Status</label>
-            <select id="f-status"><option value="All">All</option><option>Recorded</option><option>Voided</option></select></div>
-          <button class="btn btn-secondary" id="btn-filter">Filter</button>
-          <button class="btn btn-ghost" id="btn-reset">Reset</button>
-        </div>
-      </div>
-      <div id="expense-summary"></div>
-      <div id="expense-list"></div>
-    `;
-
-    const formBody = (expense) => `
-      <div class="form-row cols-2">
-        <div class="form-group"><label>Category <span class="req">*</span></label>
-          <input id="e-category" list="expense-categories" maxlength="100" required
-            value="${Utils.esc(expense?.category || '')}" placeholder="e.g. Utilities" />
-          <datalist id="expense-categories">${categories.map((category) =>
-            `<option value="${Utils.esc(category)}"></option>`).join('')}</datalist>
-        </div>
-        <div class="form-group"><label>Expense Date <span class="req">*</span></label>
-          <input id="e-date" type="date" required value="${Utils.esc(expense?.expense_date || Utils.today())}" /></div>
-      </div>
-      <div class="form-group"><label>Description <span class="req">*</span></label>
-        <input id="e-description" maxlength="500" required value="${Utils.esc(expense?.description || '')}"
-          placeholder="What was purchased or paid for?" /></div>
-      <div class="form-row cols-3">
-        <div class="form-group"><label>Amount <span class="req">*</span></label>
-          <input id="e-amount" type="number" min="0.01" max="999999999999.99" step="0.01" required
-            value="${expense ? Utils.esc(expense.amount) : ''}" /></div>
-        <div class="form-group"><label>Paid To / Vendor</label>
-          <input id="e-payee" maxlength="200" value="${Utils.esc(expense?.payee || '')}" /></div>
-        <div class="form-group"><label>Payment Method <span class="req">*</span></label>
-          <select id="e-method">${methods.map((method) =>
-            `<option value="${method}" ${expense?.payment_method === method ? 'selected' : ''}>${method}</option>`
-          ).join('')}</select></div>
-      </div>
-      <div class="form-row cols-2">
-        <div class="form-group"><label>Reference Number</label>
-          <input id="e-reference" maxlength="100" value="${Utils.esc(expense?.reference_number || '')}" /></div>
-        <div class="form-group"><label>Notes</label>
-          <input id="e-notes" maxlength="1000" value="${Utils.esc(expense?.notes || '')}" /></div>
-      </div>
-    `;
-
-    const openForm = (expense = null) => {
-      const modal = Components.openModal({
-        title: expense ? 'Edit Expense' : 'Add Expense',
-        body: formBody(expense),
-        footer: `<button class="btn btn-secondary" id="e-cancel">Cancel</button>
-          <button class="btn btn-primary" id="e-save">${expense ? 'Save Changes' : 'Create Expense'}</button>`
+    if (self.tab === 'heads') {
+      const edit = (hd) => formModal({
+        title: hd ? 'Edit category' : 'New category', size: 'narrow',
+        fields: [{ name: 'name', label: 'Category name', value: hd ? hd.name : '', required: true, wide: true },
+          { name: 'active', label: 'Active', type: 'checkbox', value: hd ? !!hd.active : true }],
+        onSubmit: async (v) => { await api('expense.headSave', { id: hd && hd.id, ...v }); toast('Saved', 'ok'); renderPage(); }
       });
-      modal.el.querySelector('#e-cancel').onclick = modal.close;
-      modal.el.querySelector('#e-save').onclick = async () => {
-        const data = {
-          category: modal.el.querySelector('#e-category').value,
-          description: modal.el.querySelector('#e-description').value,
-          expense_date: modal.el.querySelector('#e-date').value,
-          amount: modal.el.querySelector('#e-amount').value,
-          payee: modal.el.querySelector('#e-payee').value,
-          payment_method: modal.el.querySelector('#e-method').value,
-          reference_number: modal.el.querySelector('#e-reference').value,
-          notes: modal.el.querySelector('#e-notes').value
-        };
-        if (!data.category.trim() || !data.description.trim() || !data.expense_date || !data.amount) {
-          Utils.toast('Please complete the required expense fields', 'error');
-          return;
-        }
-        try {
-          if (expense) {
-            await Utils.api(window.api.expenses.update, { id: expense.id, ...data });
-            Utils.toast('Expense updated');
-          } else {
-            await Utils.api(window.api.expenses.create, data);
-            Utils.toast('Expense recorded');
-          }
-          modal.close();
-          await load();
-        } catch (e) {
-          Utils.toast(e.message, 'error');
-        }
-      };
-    };
+      body.append(pageHeader(h('div', { class: 'muted' }, 'Categories group your spending in reports and on the dashboard.'), h('div', { class: 'spacer' }),
+        h('button', { class: 'btn primary', onclick: () => edit(null) }, '+ New category')),
+      dataTable({
+        columns: [
+          { label: 'Category', render: (x) => h('b', {}, x.name) },
+          { label: 'Expenses', key: 'uses', right: true },
+          { label: 'Total spent', money: true, key: 'total' },
+          { label: 'Status', render: (x) => badge(x.active ? 'Active' : 'Inactive', x.active ? 'good' : '') },
+          { label: '', render: (x) => h('div', { class: 'row end' },
+            h('button', { class: 'btn small', onclick: () => edit(x) }, 'Edit'),
+            h('button', { class: 'btn small danger', onclick: async () => {
+              if (!(await confirmBox(`Delete ${x.name}?`, { danger: true, okText: 'Delete' }))) return;
+              await safe(async () => { await api('expense.headRemove', { id: x.id }); renderPage(); });
+            } }, 'Delete')) }
+        ], rows: heads
+      }));
+      return;
+    }
+
+    const f = self.filters;
+    if (!f.from) { f.from = `${todayISO().slice(0, 8)}01`; f.to = todayISO(); }
+    const methods = await api('expenses.methods');
+    const from = h('input', { type: 'date', value: f.from });
+    const to = h('input', { type: 'date', value: f.to });
+    const headSel = h('select', {}, h('option', { value: '' }, 'All categories'), heads.map((x) => h('option', { value: x.id }, x.name)));
+    headSel.value = f.head_id;
+    const q = h('input', { placeholder: 'Search voucher, paid to, details…', style: 'width:250px', value: f.q });
+    const kpis = h('div', {});
+    const holder = h('div', {});
+
+    const form = (e) => formModal({
+      title: e ? `Edit ${e.voucher_no}` : 'New expense', size: 'wide', submit: e ? 'Save changes' : 'Save expense',
+      fields: [
+        { name: 'spent_on', label: 'Date', type: 'date', value: e ? e.spent_on : todayISO(), required: true },
+        { name: 'head_id', label: 'Category', type: 'select', value: e ? e.head_id : '', placeholder: 'Choose…', options: opts(heads.filter((x) => x.active || (e && x.id === e.head_id))), required: true },
+        { name: 'amount', label: `Amount (${state.settings.currency || 'Rs.'})`, type: 'number', min: 1, value: e ? e.amount : '', required: true },
+        { name: 'paid_to', label: 'Paid to', value: e ? e.paid_to || '' : '', placeholder: 'Person or shop' },
+        { name: 'method', label: 'Method', type: 'select', value: e ? e.method : 'Cash', options: methods.map((m) => ({ value: m, label: m })) },
+        { name: 'reference', label: 'Reference (cheque / slip no)', value: e ? e.reference || '' : '' },
+        { name: 'note', label: 'Details', type: 'textarea', value: e ? e.note || '' : '', wide: true }
+      ],
+      onSubmit: async (v) => {
+        const r = await api('expenses.save', { id: e && e.id, ...v });
+        toast(`Saved ${r.voucher_no}`, 'ok'); load();
+        if (!e) { const html = await api('expenses.html', { id: r.id }); previewHtml(html.html, `Voucher ${r.voucher_no}`); }
+      }
+    });
 
     const load = async () => {
-      try {
-        rows = await Utils.api(window.api.expenses.list, {
-          q: document.getElementById('f-q').value.trim() || undefined,
-          from_date: document.getElementById('f-from').value || undefined,
-          to_date: document.getElementById('f-to').value || undefined,
-          payment_method: document.getElementById('f-method').value || undefined,
-          status: document.getElementById('f-status').value
-        });
-
-        const recorded = rows.filter((row) => row.status === 'Recorded');
-        const voidedCount = rows.length - recorded.length;
-        const total = recorded.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-        document.getElementById('expense-summary').innerHTML = `
-          <div class="stat-grid">
-            <div class="stat-card"><div class="label">Recorded Expenses</div><div class="value">${recorded.length}</div></div>
-            <div class="stat-card danger"><div class="label">Recorded Amount</div><div class="value">${Utils.money(total)}</div></div>
-            <div class="stat-card warning"><div class="label">Voided Records</div><div class="value">${voidedCount}</div></div>
-          </div>
-        `;
-        document.getElementById('expense-list').innerHTML = Utils.table([
-          { key: 'expense_date', label: 'Date' },
-          { key: 'category', label: 'Category' },
-          { key: 'description', label: 'Description' },
-          { key: 'payee', label: 'Paid To' },
-          { key: 'payment_method', label: 'Method' },
-          { key: 'amount', label: 'Amount', num: true, render: (row) => Utils.money(row.amount) },
-          { key: 'reference_number', label: 'Reference' },
-          { key: 'status', label: 'Status', render: (row) => Utils.statusBadge(row.status) },
-          { key: 'created_by_name', label: 'Entered By' }
-        ], rows, (row) => row.status === 'Recorded' ? `
-          <div class="btn-group compact">
-            <button class="btn btn-ghost btn-sm" data-edit="${row.id}">Edit</button>
-            <button class="btn btn-secondary btn-sm" data-void="${row.id}">Void</button>
-          </div>
-        ` : '<span class="muted">No actions</span>');
-
-        root.querySelectorAll('[data-edit]').forEach((button) => {
-          button.onclick = () => openForm(rows.find((row) => row.id === Number(button.dataset.edit)));
-        });
-        root.querySelectorAll('[data-void]').forEach((button) => {
-          button.onclick = async () => {
-            const expense = rows.find((row) => row.id === Number(button.dataset.void));
-            if (!expense || !Utils.confirmDialog(`Void this ${Utils.money(expense.amount)} ${expense.category} expense? It will remain in the audit history but be excluded from totals.`)) return;
-            try {
-              await Utils.api(window.api.expenses.void, expense.id);
-              Utils.toast('Expense voided');
-              await load();
-            } catch (e) {
-              Utils.toast(e.message, 'error');
-            }
-          };
-        });
-      } catch (e) {
-        document.getElementById('expense-list').innerHTML =
-          `<div class="error-state">${Utils.esc(e.message)}</div>`;
-      }
+      Object.assign(f, { from: from.value, to: to.value, head_id: headSel.value, q: q.value });
+      const rows = await api('expenses.list', { from: f.from, to: f.to, head_id: f.head_id || null, q: f.q });
+      const act = rows.filter((r) => r.status === 'Active');
+      const total = act.reduce((n, r) => n + r.amount, 0);
+      const byHead = new Map();
+      act.forEach((r) => byHead.set(r.head_name, (byHead.get(r.head_name) || 0) + r.amount));
+      const top = [...byHead.entries()].sort((x, y) => y[1] - x[1]);
+      kpis.replaceChildren(h('div', { class: 'kpi-row', style: 'grid-template-columns:repeat(3,minmax(0,1fr))' },
+        h('div', { class: 'stat out' }, h('div', { class: 'k' }, 'Total spent'), h('div', { class: 'v' }, money(total)), h('div', { class: 'sub' }, `${act.length} expense${act.length === 1 ? '' : 's'}`)),
+        h('div', { class: 'stat' }, h('div', { class: 'k' }, 'Biggest category'), h('div', { class: 'v', style: 'font-size:18px' }, top[0] ? top[0][0] : '—'), h('div', { class: 'sub' }, top[0] ? money(top[0][1]) : '')),
+        h('div', { class: 'stat' }, h('div', { class: 'k' }, 'Average per expense'), h('div', { class: 'v' }, money(act.length ? Math.round(total / act.length) : 0)))));
+      holder.replaceChildren(dataTable({
+        columns: [
+          { label: 'Date', nowrap: true, render: (r) => fmtDate(r.spent_on) },
+          { label: 'Voucher', nowrap: true, render: (r) => h('b', {}, r.voucher_no) },
+          { label: 'Category', key: 'head_name' },
+          { label: 'Paid to', key: 'paid_to' },
+          { label: 'Method', render: (r) => `${r.method}${r.reference ? ` · ${r.reference}` : ''}` },
+          { label: 'Details', render: (r) => h('span', { class: 'muted' }, r.note || '') },
+          { label: 'Amount', right: true, nowrap: true, render: (r) => (r.status === 'Void' ? h('span', { class: 'muted', style: 'text-decoration:line-through' }, money(r.amount)) : h('b', {}, money(r.amount))) },
+          { label: '', render: (r) => h('div', { class: 'row end', style: 'flex-wrap:nowrap' },
+            r.status === 'Void' ? badge('Void') : null,
+            h('button', { class: 'btn small', onclick: () => safe(async () => { const x = await api('expenses.html', { id: r.id }); previewHtml(x.html, `Voucher ${r.voucher_no}`); }) }, 'Voucher'),
+            r.status === 'Active' ? h('button', { class: 'btn small', onclick: () => form(r) }, 'Edit') : null,
+            r.status === 'Active' ? h('button', { class: 'btn small danger', onclick: async () => {
+              const reason = await askReason(`Void ${r.voucher_no}`, 'Why is this expense being voided?');
+              if (!reason) return;
+              await safe(async () => { await api('expenses.void', { id: r.id, reason }); toast('Expense voided', 'ok'); load(); });
+            } }, 'Void') : null) }
+        ], rows, empty: 'No expenses in this range.'
+      }));
     };
-
-    root.querySelector('#btn-add').onclick = () => openForm();
-    root.querySelector('#btn-filter').onclick = load;
-    root.querySelector('#btn-reset').onclick = () => {
-      document.getElementById('f-q').value = '';
-      document.getElementById('f-from').value = '';
-      document.getElementById('f-to').value = '';
-      document.getElementById('f-method').value = '';
-      document.getElementById('f-status').value = 'All';
-      load();
-    };
-    root.querySelector('#btn-export').onclick = () => Utils.exportCsv('expenses.csv', rows, [
-      'expense_date', 'category', 'description', 'payee', 'amount',
-      'payment_method', 'reference_number', 'notes', 'status', 'created_by_name'
-    ]);
-    document.getElementById('f-q').addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') load();
-    });
+    [from, to, headSel].forEach((x) => x.addEventListener('change', load));
+    let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 220); });
+    body.append(pageHeader('From', from, 'To', to, headSel, q, h('div', { class: 'spacer' }),
+      h('button', { class: 'btn', onclick: () => { pages.reports.name = 'expenses'; go('reports'); } }, 'Report'),
+      h('button', { class: 'btn primary', onclick: () => form(null) }, '+ Add expense')), kpis, holder);
     await load();
   }
 };
