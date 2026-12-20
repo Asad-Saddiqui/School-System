@@ -1,6 +1,6 @@
 {
   "name": "school-system",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "School System - sessions, families, fees, challans",
   "main": "src/main.js",
   "author": "School System",
