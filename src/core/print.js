@@ -105,16 +105,21 @@ function challanTable(c, s, school) {
   for (const k of kids) {
     for (const p of k.prev) {
       const key = /opening/i.test(p.description) ? 'Previous balance' : p.period_label;
-      if (!groups.has(key)) groups.set(key, { heads: new Set(), sum: 0 });
+      if (!groups.has(key)) groups.set(key, { heads: new Set(), names: new Set(), sum: 0 });
       const g = groups.get(key);
       g.sum += p.due;
+      g.names.add(k.name);
       if (!/opening/i.test(p.description)) g.heads.add(headLabel(p.description));
     }
   }
   const keys = [...groups.keys()].sort((a, b) => (a === 'Previous balance' ? -1 : b === 'Previous balance' ? 1 : periodKey(a) - periodKey(b)));
   if (keys.length) {
     rows.push('<tr class="sec prevsec"><td colspan="2">Previous dues</td></tr>');
-    for (const key of keys) rows.push(row(esc(key), m(groups.get(key).sum), 'prev', [...groups.get(key).heads].join(', ')));
+    for (const key of keys) {
+      const g = groups.get(key);
+      const who = g.names.size < kids.length ? ` — ${[...g.names].join(', ')}` : ''; // say whose dues they are when not everyone's
+      rows.push(row(esc(key), m(g.sum), 'prev', `${[...g.heads].join(', ')}${who}`));
+    }
   }
   if (!rows.length) rows.push('<tr><td colspan="2" class="dash">Nothing to pay</td></tr>');
   return `<table class="mx"><thead><tr><th class="lab">Particulars</th><th class="amt">Amount (${esc(cur)})</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;

@@ -44,6 +44,7 @@ async function guardianView(id, onChange) {
     footer: [
       admin ? h('button', { class: 'btn', onclick: () => { close(); guardianForm(g, () => onChange && onChange()); } }, 'Edit') : null,
       admin ? h('button', { class: 'btn', onclick: () => { close(); studentForm(null, { guardianId: g.id }, () => onChange && onChange()); } }, '+ Add child') : null,
+      admin ? h('button', { class: 'btn danger', onclick: () => deleteGuardian(g, () => { close(); if (onChange) onChange(); }) }, 'Delete family') : null,
       admin ? h('button', { class: 'btn', onclick: async () => {
         const all = (await api('guardians.list', {})).filter((x) => x.id !== g.id);
         formModal({
@@ -67,6 +68,19 @@ async function guardianView(id, onChange) {
   });
 }
 
+/** Deletes a family (students, fee records, challans) after a clear warning. */
+async function deleteGuardian(g, done) {
+  const kids = g.students ? g.students.length : g.kids;
+  const msg = `Delete ${g.name}${kids ? ` and their ${kids} student${kids === 1 ? '' : 's'}` : ''} permanently? All fee records, challans and bank proofs of this family are removed. This cannot be undone.`;
+  if (!(await confirmBox(msg, { danger: true, okText: 'Delete family', title: 'Delete family' }))) return;
+  await safe(async () => {
+    const r = await api('guardians.remove', { id: g.id });
+    (r.files || []).forEach((f) => window.native.proofDiscard(f));
+    toast(`${g.name} deleted`, 'ok');
+    if (done) done();
+  });
+}
+
 pages.guardians = {
   title: 'Guardians',
   async render(root) {
@@ -87,6 +101,7 @@ pages.guardians = {
           { label: 'Dues', right: true, render: (g) => (g.due ? h('span', { class: 'bad' }, money(g.due)) : h('span', { class: 'muted' }, '—')) },
           { label: '', render: (g) => h('div', { class: 'row end' },
             h('button', { class: 'btn small', onclick: () => guardianView(g.id, load) }, 'Open'),
+            admin ? h('button', { class: 'btn small danger', onclick: () => deleteGuardian({ ...g, kids: g.students }, load) }, 'Delete') : null,
             h('button', { class: 'btn small primary', onclick: () => { pages.payments.preselect = g.id; go('payments'); } }, 'Collect')) }
         ],
         rows, empty: 'No guardians found.', onRow: (g) => guardianView(g.id, load)

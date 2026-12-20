@@ -145,19 +145,76 @@ test('late fee is added once to overdue unpaid challans', async () => {
   assert.equal(t.call('late.apply', { session_id: t.s1, month_id: t.months[0].id }).created, 0);
 });
 
-test('recalculate after discount change voids affected challans', async () => {
+test('a discount is applied automatically: unpaid fees re-priced and the family challan reissued', async () => {
   const t = await setup();
   t.call('fees.generate', { session_id: t.s1, month_id: t.months[0].id });
   const g = t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id });
-  t.call('discounts.save', { session_id: t.s1, scope: 'student', student_id: t.sara, type: 'percent', value: 20 });
-  const r = t.call('fees.recalculate', { session_id: t.s1, month_id: t.months[0].id });
-  assert.equal(r.updated, 1);
-  assert.equal(r.challans_voided, 1);
-  assert.equal(t.call('challans.get', { id: g.ids[0] }).status, 'Void');
+  const saved = t.call('discounts.save', { session_id: t.s1, scope: 'student', student_id: t.sara, type: 'percent', value: 20 });
+  assert.equal(saved.applied.updated, 1, 'no second button needed');
+  assert.equal(saved.applied.challans_reissued, 1);
+  assert.equal(t.call('challans.get', { id: g.ids[0] }).status, 'Void', 'the old challan is replaced');
   assert.equal(t.call('students.get', { id: t.sara }).due, 2000);
-  const again = t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id });
-  assert.equal(again.created, 1);
-  assert.equal(t.call('challans.get', { id: again.ids[0] }).total, 4500 + 2000 + 2000);
+  const live = t.call('challans.list', { session_id: t.s1, month_id: t.months[0].id, status: 'Active' });
+  assert.equal(live.length, 1);
+  assert.equal(live[0].total, 4500 + 2000 + 2000);
+  assert.equal(t.call('challans.get', { id: live[0].id }).snapshot.children.find((c) => c.name === 'Sara Khan').lines[0].discount, 500);
+  assert.equal(t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id }).created, 0, 'nothing more to do');
+  // ending the discount takes it away again, also automatically
+  const ended = t.call('discounts.setStatus', { id: saved.id, status: 'Ended' });
+  assert.equal(ended.applied.updated, 1);
+  assert.equal(t.call('students.get', { id: t.sara }).due, 2500);
+});
+
+test('a child added later shows up on the family challan that was already issued', async () => {
+  const t = await setup();
+  t.call('fees.generate', { session_id: t.s1, month_id: t.months[0].id });
+  const g = t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id });
+  const sec = t.call('classes.list', { session_id: t.s1 }).find((c) => c.id === t.cls.One).sections[0].id;
+  const kid = t.call('students.save', { name: 'Late Joiner', session_id: t.s1, class_id: t.cls.One, section_id: sec, guardian_id: t.gid, admission_date: '2026-08-20' });
+  assert.ok(kid.billed > 0, 'fees were created for the months the class already has');
+  const live = t.call('challans.list', { session_id: t.s1, month_id: t.months[0].id, status: 'Active' });
+  assert.equal(live.length, 1);
+  assert.equal(t.call('challans.get', { id: g.ids[0] }).status, 'Void');
+  const names = t.call('challans.get', { id: live[0].id }).snapshot.children.map((c) => c.name);
+  assert.ok(names.includes('Late Joiner') && names.length === 4);
+  // a challan that is up to date is left alone, even after a payment
+  t.call('payments.collect', { guardian_id: t.gid, amount: 1000 });
+  assert.equal(t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id }).created, 0);
+});
+
+test('delete a student with fee records; refused while received money is still counted', async () => {
+  const t = await setup();
+  t.call('fees.generate', { session_id: t.s1, month_id: t.months[0].id });
+  const g = t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id });
+  t.call('payments.collect', { guardian_id: t.gid, amount: 3000 });
+  assert.throws(() => t.call('students.remove', { id: t.omar }), /was received for Omar Khan/);
+  const rev = t.call('payments.list', {})[0];
+  t.call('payments.reverse', { id: rev.id, reason: 'test' });
+  const out = t.call('students.remove', { id: t.omar });
+  assert.ok(out.charges > 0);
+  assert.throws(() => t.call('students.get', { id: t.omar }), /not found/);
+  assert.equal(t.call('guardians.get', { id: t.gid }).students.length, 2);
+  const live = t.call('challans.list', { session_id: t.s1, month_id: t.months[0].id, status: 'Active' });
+  assert.equal(live.length, 1, 'family challan reissued without the deleted child');
+  assert.deepEqual(t.call('challans.get', { id: live[0].id }).snapshot.children.map((c) => c.name).sort(), ['Ali Khan', 'Sara Khan']);
+  assert.equal(t.call('challans.get', { id: g.ids[0] }).status, 'Void');
+  assert.equal(t.call('guardians.statement', { guardian_id: t.gid }).balance, t.call('guardians.get', { id: t.gid }).due - t.call('guardians.get', { id: t.gid }).advance);
+});
+
+test('delete a whole family; refused while the family has received payments', async () => {
+  const t = await setup();
+  t.call('fees.generate', { session_id: t.s1, month_id: t.months[0].id });
+  t.call('challans.generate', { session_id: t.s1, month_id: t.months[0].id });
+  const p = t.call('payments.collect', { guardian_id: t.gid, amount: 2000 });
+  assert.throws(() => t.call('guardians.remove', { id: t.gid }), /received payment/);
+  t.call('payments.reverse', { id: p.id, reason: 'mistake' });
+  const out = t.call('guardians.remove', { id: t.gid });
+  assert.equal(out.students, 3);
+  assert.equal(t.call('students.list', { session_id: t.s1 }).length, 0);
+  assert.throws(() => t.call('guardians.get', { id: t.gid }), /not found/);
+  assert.equal(t.call('challans.list', { session_id: t.s1 }).length, 0);
+  assert.equal(t.call('payments.list', {}).length, 0);
+  assert.equal(t.call('dashboard.summary', { session_id: t.s1 }).pending_total, 0);
 });
 
 test('sibling auto discount applies from the second child', async () => {

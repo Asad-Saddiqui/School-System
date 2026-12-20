@@ -145,7 +145,29 @@ module.exports = (db) => {
     return { guardian: g, entries, balance: bal, due: Math.max(bal, 0), advance: Math.max(-bal, 0) };
   }
 
-  return {
+  /**
+   * A challan is out of date when the family's charges changed after it was issued: a new child or fee line,
+   * a different discount, a charge that was voided, or new arrears. Payments alone never make it stale.
+   */
+  function isStale(row, month, charges) {
+    const snap = JSON.parse(row.snapshot);
+    const lines = new Map();
+    const prev = new Set();
+    for (const ch of snap.children) {
+      for (const l of ch.lines) lines.set(l.charge_id, l.net);
+      for (const p of ch.prev) prev.add(p.charge_id);
+    }
+    const mine = charges.filter((c) => c.guardian_id === row.guardian_id);
+    const known = new Set(mine.map((c) => c.id));
+    for (const id of lines.keys()) if (!known.has(id)) return true;
+    for (const c of mine) {
+      if (c.period === month.period) { if (!lines.has(c.id) || lines.get(c.id) !== c.net) return true; }
+      else if (c.period < month.period && c.due > 0 && !prev.has(c.id) && !lines.has(c.id)) return true;
+    }
+    return false;
+  }
+
+  const methods = {
     // ---------------- challans ----------------
     'challans.generate': (a, ctx) => db.tx(() => {
       assertOpen(db, a.session_id);
@@ -170,7 +192,7 @@ module.exports = (db) => {
       const guardians = db.all(a.guardian_id ? 'SELECT * FROM guardians WHERE id = ?' : 'SELECT * FROM guardians ORDER BY name',
         a.guardian_id ? [a.guardian_id] : []);
       const allStudents = db.all('SELECT * FROM students ORDER BY id');
-      const out = { created: 0, existing: 0, empty: 0, ids: [] };
+      const out = { created: 0, existing: 0, empty: 0, refreshed: 0, kept: 0, ids: [] };
 
       for (const g of guardians) {
         const charges = byGuardian.get(g.id) || [];
@@ -187,8 +209,14 @@ module.exports = (db) => {
           return e && e.class_id === Number(a.class_id);
         })) continue;
 
-        const live = db.get(`SELECT id FROM challans WHERE guardian_id = ? AND month_id = ? AND status = 'Active'`, [g.id, month.id]);
-        if (live) { out.existing++; out.ids.push(live.id); continue; }
+        const live = db.get(`SELECT id, snapshot, guardian_id FROM challans WHERE guardian_id = ? AND month_id = ? AND status = 'Active'`, [g.id, month.id]);
+        if (live) {
+          if (!isStale(live, month, allCharges)) { out.existing++; out.ids.push(live.id); continue; }
+          // fees changed since it was issued: replace it with a correct one (unless a bank proof is waiting on it)
+          if (db.get(`SELECT 1 FROM challan_proofs WHERE challan_id = ? AND status = 'Pending'`, [live.id])) { out.kept++; out.ids.push(live.id); continue; }
+          db.run(`UPDATE challans SET status = 'Void', void_reason = 'Fees changed - reissued' WHERE id = ?`, [live.id]);
+          out.refreshed++;
+        }
 
         const snap = buildSnapshot(g, month, sess, settings, { students: kids, charges, enrollMap, classMap, sectionMap });
         const hasAnything = snap.children.some((c) => c.lines.length || c.prev.length);
@@ -372,4 +400,24 @@ module.exports = (db) => {
       return { created };
     })
   };
+
+  /** Re-checks every issued challan (of a session, a month or one family) and reissues the ones that are out of date. */
+  methods['challans.refresh'] = (a, ctx) => db.tx(() => {
+    const where = ["status = 'Active'"];
+    const params = [];
+    if (a.session_id) { where.push('session_id = ?'); params.push(a.session_id); }
+    if (a.month_id) { where.push('month_id = ?'); params.push(a.month_id); }
+    if (a.guardian_id) { where.push('guardian_id = ?'); params.push(a.guardian_id); }
+    const pairs = db.all(`SELECT DISTINCT guardian_id, session_id, month_id FROM challans WHERE ${where.join(' AND ')}`, params);
+    const total = { refreshed: 0, kept: 0, skipped: 0 };
+    for (const p of pairs) {
+      try {
+        const r = methods['challans.generate']({ session_id: p.session_id, month_id: p.month_id, guardian_id: p.guardian_id }, ctx);
+        total.refreshed += r.refreshed; total.kept += r.kept;
+      } catch (_) { total.skipped++; } // e.g. a closed session: left as it is
+    }
+    return total;
+  });
+
+  return methods;
 };

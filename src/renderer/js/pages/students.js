@@ -45,12 +45,13 @@ async function studentForm(student, { guardianId } = {}, onDone) {
     { name: 'gender', label: 'Gender', type: 'select', placeholder: '—', options: [{ value: 'Male', label: 'Male' }, { value: 'Female', label: 'Female' }], value: student ? student.gender || '' : '' },
     { name: 'b_form', label: 'B-Form / ID no', value: student ? student.b_form || '' : '' },
     { name: 'admission_date', label: 'Admission date', type: 'date', value: student ? student.admission_date : todayISO(),
-      hint: 'Fees are charged from this month onward.' }
+      hint: 'Fees are charged from this month onward. A date in an earlier month makes those months show as previous dues.' }
   ];
   const fm = formModal({
     title: student ? `Edit student — ${student.name}` : 'Admit new student', size: 'wide', fields,
     extra: gBox, submit: student ? 'Save' : 'Admit student',
     onSubmit: async (v) => {
+      let r = null;
       if (student) {
         const gid = controls.guardian_id ? controls.guardian_id.value : student.guardian_id;
         await api('students.save', { id: student.id, ...v, guardian_id: gid });
@@ -60,9 +61,9 @@ async function studentForm(student, { guardianId } = {}, onDone) {
           const ng = gBox._ng;
           payload.new_guardian = Object.fromEntries(guardianFields({}).map((f) => [f.name, ng[`g_${f.name}`].value]));
         } else payload.guardian_id = controls.guardian_id.value;
-        await api('students.save', payload);
+        r = await api('students.save', payload);
       }
-      toast('Student saved', 'ok');
+      toast(r && r.billed ? `Student saved — ${r.billed} fee line(s) created for the months already billed in this class` : 'Student saved', 'ok');
       if (onDone) onDone();
     }
   });
@@ -145,8 +146,9 @@ async function studentProfile(id, onChange) {
       } }, '+ Charge'));
     }
     actions.push(h('button', { class: 'btn danger', onclick: async () => {
-      if (!(await confirmBox(`Delete ${s.name}? Only possible if the student has no fee records.`, { danger: true, okText: 'Delete' }))) return;
-      await safe(async () => { await api('students.remove', { id: s.id }); toast('Deleted', 'ok'); m.close(); if (onChange) onChange(); });
+      const n = s.charges.length;
+      if (!(await confirmBox(`Delete ${s.name} permanently? ${n ? `${n} fee record${n === 1 ? '' : 's'} (${money(s.due)} still due) will be removed, and the family challans are updated. ` : ''}This cannot be undone. If the student only left the school, use Withdraw instead.`, { danger: true, okText: 'Delete student', title: 'Delete student' }))) return;
+      await safe(async () => { await api('students.remove', { id: s.id }); toast(`${s.name} deleted`, 'ok'); m.close(); if (onChange) onChange(); });
     } }, 'Delete'));
   }
   actions.push(h('button', { class: 'btn primary', onclick: () => { m.close(); pages.payments.preselect = s.guardian_id; go('payments'); } }, 'Collect payment'));
@@ -154,6 +156,11 @@ async function studentProfile(id, onChange) {
 }
 
 function periodText(p) { return `${MON[(p % 100) - 1]} ${Math.floor(p / 100)}`; }
+
+async function deleteStudent(s, done) {
+  if (!(await confirmBox(`Delete ${s.name} permanently? Their fee records${s.due ? ` (${money(s.due)} still due)` : ''} are removed and the family challans are updated. This cannot be undone. If the student only left the school, use Withdraw instead.`, { danger: true, okText: 'Delete student', title: 'Delete student' }))) return;
+  await safe(async () => { await api('students.remove', { id: s.id }); toast(`${s.name} deleted`, 'ok'); if (done) done(); });
+}
 
 pages.students = {
   title: 'Students',
@@ -188,8 +195,9 @@ pages.students = {
             { label: 'Guardian', key: 'guardian_name' },
             { label: 'Phone', key: 'guardian_phone' },
             { label: 'Status', render: (s) => badge(s.enrollment_status || s.status, s.enrollment_status === 'Active' ? 'good' : '') },
-            { label: 'Dues', right: true, render: (s) => (s.due ? h('span', { class: 'bad' }, money(s.due)) : h('span', { class: 'muted' }, '—')) }
-          ], rows, empty: 'No students match. Admit a student to begin.', onRow: (s) => studentProfile(s.id, load)
+            { label: 'Dues', right: true, render: (s) => (s.due ? h('span', { class: 'bad' }, money(s.due)) : h('span', { class: 'muted' }, '—')) },
+            admin ? { label: '', render: (s) => h('button', { class: 'btn small danger', onclick: () => deleteStudent(s, load) }, 'Delete') } : null
+          ].filter(Boolean), rows, empty: 'No students match. Admit a student to begin.', onRow: (s) => studentProfile(s.id, load)
         }));
     };
     let t;

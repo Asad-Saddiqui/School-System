@@ -7,6 +7,7 @@ pages.discounts = {
       api('discounts.list', { session_id: sid }), api('classes.list', { session_id: sid }), api('heads.list'),
       getMonths(sid), api('discounts.reasons')]);
     const reload = () => renderPage();
+    const applyText = (a, head) => `${head}. ${a.updated} fee line(s) updated${a.challans_reissued ? `, ${a.challans_reissued} challan(s) reissued` : ''}${a.locked ? `, ${a.locked} already-paid fee(s) left unchanged` : ''}.`;
 
     const form = async (d) => {
       const students = await api('students.list', { session_id: sid });
@@ -30,8 +31,8 @@ pages.discounts = {
           { name: 'note', label: 'Note', value: d ? d.note || '' : '', wide: true }
         ],
         onSubmit: async (v) => {
-          await api('discounts.save', { id: d && d.id, session_id: sid, ...v });
-          toast('Discount saved. Use “Apply to unpaid fees” to update fees that were already generated.', 'ok'); reload();
+          const r = await api('discounts.save', { id: d && d.id, session_id: sid, ...v });
+          toast(applyText(r.applied, 'Discount saved'), 'ok'); reload();
         }
       });
       const toggle = () => {
@@ -44,18 +45,18 @@ pages.discounts = {
     };
 
     const recalc = async () => {
-      if (!(await confirmBox('Re-price all unpaid, already-generated fees of this session with the current discounts? Challans containing changed fees will be cancelled so you can reissue them. Paid fees are never changed.', { okText: 'Apply' }))) return;
+      if (!(await confirmBox('Discounts are applied automatically when you save them. Use this only to re-check everything: unpaid fees of this session are re-priced with the current discounts and changed challans are reissued. Paid fees are never changed.', { okText: 'Re-check now' }))) return;
       await safe(async () => {
         const r = await api('fees.recalculate', { session_id: sid });
-        toast(`${r.updated} fee(s) updated, ${r.challans_voided} challan(s) cancelled, ${r.locked} already-paid fee(s) left unchanged`, 'ok');
+        toast(applyText(r, 'Done'), 'ok');
         reload();
       });
     };
 
     root.append(
-      pageHeader(h('div', { class: 'muted' }, 'Discounts apply when fees are generated. Order: fixed → percent → automatic sibling. A fee never goes below zero.'),
+      pageHeader(h('div', { class: 'muted' }, 'Saving a discount applies it right away to unpaid fees and reissues the affected challans. Order: fixed → percent → automatic sibling. A fee never goes below zero.'),
         h('div', { class: 'spacer' }),
-        h('button', { class: 'btn', onclick: recalc }, 'Apply to unpaid fees'),
+        h('button', { class: 'btn', onclick: recalc }, 'Re-check all fees'),
         h('button', { class: 'btn primary', onclick: () => form(null) }, '+ New discount')),
       dataTable({
         columns: [
@@ -67,7 +68,7 @@ pages.discounts = {
           { label: 'Status', render: (d) => badge(d.status, d.status === 'Active' ? 'good' : '') },
           { label: '', render: (d) => h('div', { class: 'row end' },
             h('button', { class: 'btn small', onclick: () => form(d) }, 'Edit'),
-            h('button', { class: 'btn small', onclick: () => safe(async () => { await api('discounts.setStatus', { id: d.id, status: d.status === 'Active' ? 'Ended' : 'Active' }); reload(); }) }, d.status === 'Active' ? 'End' : 'Reactivate')) }
+            h('button', { class: 'btn small', onclick: () => safe(async () => { const r = await api('discounts.setStatus', { id: d.id, status: d.status === 'Active' ? 'Ended' : 'Active' }); toast(applyText(r.applied, d.status === 'Active' ? 'Discount ended' : 'Discount active again'), 'ok'); reload(); }) }, d.status === 'Active' ? 'End' : 'Reactivate')) }
         ], rows: list, empty: 'No discounts in this session.'
       }));
   }

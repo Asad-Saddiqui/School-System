@@ -316,7 +316,7 @@ module.exports = (db) => {
           }
         });
       }
-      const voided = voidChallansForCharges(db, changed, 'Discount recalculated');
+      const voided = a.keep_challans ? 0 : voidChallansForCharges(db, changed, 'Discount recalculated');
       audit(db, ctx.user, 'recalculate', 'charges', a.month_id || null, { updated, voided });
       return { updated, locked, challans_voided: voided };
     }),

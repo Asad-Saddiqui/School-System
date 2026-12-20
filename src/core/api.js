@@ -20,6 +20,44 @@ function createApi(db) {
     require('./services/expenses')(db));
   Object.assign(methods, require('./services/proofs')(db, methods));
 
+  // ---- automatic follow-ups, so nobody has to remember a second button ----
+  const raw = { ...methods };
+  /** Re-prices unpaid fees and reissues the challans that changed. */
+  methods['fees.recalculate'] = (a, ctx) => {
+    const r = raw['fees.recalculate']({ ...a, keep_challans: true }, ctx);
+    const re = methods['challans.refresh']({ session_id: a.session_id, month_id: a.month_id }, ctx);
+    return { ...r, challans_reissued: re.refreshed, challans_kept: re.kept };
+  };
+  for (const name of ['discounts.save', 'discounts.setStatus']) {
+    methods[name] = (a, ctx) => {
+      const out = raw[name](a, ctx);
+      const sid = a.session_id || db.value('SELECT session_id FROM discounts WHERE id = ?', [a.id]);
+      return { ...out, applied: methods['fees.recalculate']({ session_id: sid }, ctx) };
+    };
+  }
+  /** A new child is billed for the months that already have fees in the class, and the family's challans are updated. */
+  methods['students.save'] = (a, ctx) => {
+    const out = raw['students.save'](a, ctx);
+    if (!a.id && out.id) {
+      const st = db.get('SELECT s.guardian_id, e.session_id, e.class_id FROM students s JOIN enrollments e ON e.student_id = s.id WHERE s.id = ? ORDER BY e.id DESC LIMIT 1', [out.id]);
+      const months = db.all(`SELECT m.id FROM session_months m WHERE m.session_id = ? AND EXISTS (
+        SELECT 1 FROM charges c JOIN enrollments e ON e.student_id = c.student_id AND e.session_id = m.session_id
+        WHERE c.month_id = m.id AND c.kind = 'fee' AND c.status = 'Active' AND e.class_id = ?)`, [st.session_id, st.class_id]);
+      let billed = 0;
+      for (const m of months) {
+        try { billed += methods['fees.generate']({ session_id: st.session_id, month_id: m.id, class_id: st.class_id }, ctx).created; } catch (_) { /* closed session */ }
+      }
+      methods['challans.refresh']({ guardian_id: st.guardian_id }, ctx);
+      out.billed = billed;
+    }
+    return out;
+  };
+  methods['students.remove'] = (a, ctx) => {
+    const out = raw['students.remove'](a, ctx);
+    methods['challans.refresh']({ guardian_id: out.guardian_id }, ctx);
+    return out;
+  };
+
   const loadSample = (ctx) => require('./sample').load((m, a) => methods[m](a || {}, ctx));
   methods['sample.load'] = (a, ctx) => { const r = loadSample(ctx); audit(db, ctx.user, 'sample', null, r); return r; };
 

@@ -247,3 +247,17 @@ function noSession(root) {
   root.append(h('div', { class: 'card empty' }, 'Create a session first (Sessions page).'));
 }
 function pageHeader(...kids) { return h('div', { class: 'row', style: 'margin-bottom:14px' }, ...kids); }
+
+/* ---------- themes ---------- */
+const THEMES = [['dark', 'Dark'], ['light', 'Light'], ['sky', 'Sky Blue']];
+const currentTheme = () => document.documentElement.dataset.theme || 'dark';
+function applyTheme(t) {
+  if (t === 'dark') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('theme', t); } catch (_) { /* not saved */ }
+}
+function themePicker() {
+  const sel = h('select', { title: 'Colour theme', onchange: (e) => { applyTheme(e.target.value); if (typeof renderPage === 'function' && state.user) renderPage(); } },
+    THEMES.map(([v, l]) => h('option', { value: v }, l)));
+  sel.value = currentTheme();
+  return h('div', { class: 'theme-pick' }, 'Theme', sel);
+}

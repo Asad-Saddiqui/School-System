@@ -1,8 +1,8 @@
 {
-  "version": "2.1.1",
-  "released": "2026-12-09",
-  "notes": "Update test: only the version number changed (2.1.0 to 2.1.1). Includes automatic updates from GitHub.",
-  "installer": "installer/School-System-Setup-2.1.1.exe",
-  "sha256": "2de83e19a7d822941c8b68e9e28574b02ff18a0ea2d780f983f2d812e736fa5c",
-  "size": 93818249
+  "version": "2.1.2",
+  "released": "2026-12-20",
+  "notes": "Discounts apply automatically; challans refresh when fees change; delete students and guardians; challan shows whose previous dues",
+  "installer": "installer/School-System-Setup-2.1.2.exe",
+  "sha256": "2a6e9656bb0a05342934541c917b0e7bc115508192537589f28995fce9c23e80",
+  "size": 93820390
 }

@@ -68,7 +68,7 @@ pages.challans = {
     });
     const generateChallans = () => safe(async () => {
       const r = await api('challans.generate', { session_id: sid, month_id: Number(monthSel.value), class_id: classSel.value ? Number(classSel.value) : null });
-      toast(`${r.created} family challan(s) created${r.existing ? `, ${r.existing} already issued` : ''}${r.empty ? `, ${r.empty} family(ies) had nothing to bill` : ''}.`, 'ok');
+      toast(`${r.created} family challan(s) created${r.refreshed ? ` (${r.refreshed} replaced because fees changed)` : ''}${r.existing ? `, ${r.existing} already up to date` : ''}${r.kept ? `, ${r.kept} kept because a bank proof is waiting` : ''}${r.empty ? `, ${r.empty} family(ies) had nothing to bill` : ''}.`, 'ok');
       await load();
     });
     const lateFees = async () => {

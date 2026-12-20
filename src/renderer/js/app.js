@@ -53,7 +53,7 @@ function authScreen({ setup, brand = {} }) {
   grid.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   const where = h('div', { class: 'hint', style: 'margin-top:12px;text-align:center;word-break:break-all' });
   window.native.info().then((r) => { if (r.ok) where.textContent = `Data file: ${r.data.dbPath}`; });
-  app.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'box' }, logo, grid, btn, where)));
+  app.replaceChildren(h('div', { class: 'auth' }, h('div', { style: 'position:absolute;top:14px;right:18px' }, themePicker()), h('div', { class: 'box' }, logo, grid, btn, where)));
   setTimeout(() => { const f = grid.querySelector('input'); if (f) f.focus(); }, 30);
 }
 
@@ -90,6 +90,7 @@ function renderShell() {
   const main = h('div', { class: 'main' },
     h('div', { class: 'topbar' },
       h('h1', { id: 'page-title' }, ''),
+      themePicker(),
       h('div', { class: 'session-pick' }, 'Session', sessionSel),
       h('div', { class: 'who' }, h('div', {}, state.user.full_name), h('div', {}, state.user.role))),
     h('div', { id: 'update-slot' }),

@@ -3,6 +3,8 @@ const {
 } = require('../util');
 const { chargesWithDue, guardianAdvance, assertOpen } = require('../ledger');
 
+const state = (n) => `Rs. ${Number(n).toLocaleString('en-US')}`;
+
 module.exports = (db) => {
   const dueByStudent = () => {
     const map = new Map();
@@ -24,6 +26,22 @@ module.exports = (db) => {
     if (sectionId && !db.get('SELECT 1 FROM sections WHERE id = ? AND class_id = ?', [sectionId, classId])) {
       fail('Choose a section that belongs to this class');
     }
+  }
+
+  /** Money still counted as received for this student (active payments only). */
+  const receivedFor = (studentId) => db.value(`
+    SELECT COALESCE(SUM(a.amount), 0) FROM payment_allocations a
+    JOIN payments p ON p.id = a.payment_id AND p.status = 'Active'
+    JOIN charges c ON c.id = a.charge_id WHERE c.student_id = ?`, [studentId]);
+
+  /** Removes a student and everything that belongs to them. Callers make sure no active payment depends on it. */
+  function removeStudentRows(id) {
+    db.run('DELETE FROM payment_allocations WHERE charge_id IN (SELECT id FROM charges WHERE student_id = ?)', [id]);
+    db.run('DELETE FROM charges WHERE student_id = ?', [id]);
+    db.run('DELETE FROM discounts WHERE student_id = ?', [id]);
+    db.run('DELETE FROM promotion_items WHERE student_id = ?', [id]);
+    db.run('DELETE FROM enrollments WHERE student_id = ?', [id]);
+    db.run('DELETE FROM students WHERE id = ?', [id]);
   }
 
   function nextCode() {
@@ -109,16 +127,29 @@ module.exports = (db) => {
       return { ok: true };
     }),
 
-    'guardians.remove': (a, ctx) => {
-      if (db.value('SELECT COUNT(*) FROM students WHERE guardian_id = ? OR contact_guardian_id = ?', [a.id, a.id]) ||
-          db.value('SELECT COUNT(*) FROM payments WHERE guardian_id = ?', [a.id]) ||
-          db.value('SELECT COUNT(*) FROM challans WHERE guardian_id = ?', [a.id])) {
-        fail('This guardian has students or records and cannot be deleted');
+    // Deletes the whole family: students, their fee records, challans, bank proofs and any reversed payments.
+    // Refused while the family still has received (active) payments: reverse those first.
+    'guardians.remove': (a, ctx) => db.tx(() => {
+      const g = db.get('SELECT * FROM guardians WHERE id = ?', [a.id]);
+      if (!g) fail('Guardian not found');
+      const active = db.value("SELECT COUNT(*) FROM payments WHERE guardian_id = ? AND status = 'Active'", [g.id]);
+      if (active) fail(`This family has ${active} received payment(s). Reverse them first (Payments → Payment history), then delete.`);
+      const kids = db.all('SELECT id, name FROM students WHERE guardian_id = ?', [g.id]);
+      for (const k of kids) {
+        if (receivedFor(k.id) > 0) fail(`${k.name} has received payments. Reverse them first.`);
       }
-      db.run('DELETE FROM guardians WHERE id = ?', [a.id]);
-      audit(db, ctx.user, 'delete', 'guardians', a.id);
-      return { ok: true };
-    },
+      const files = db.all('SELECT stored_name FROM challan_proofs WHERE challan_id IN (SELECT id FROM challans WHERE guardian_id = ?)', [g.id]).map((r) => r.stored_name);
+      for (const k of kids) removeStudentRows(k.id);
+      db.run('DELETE FROM challan_proofs WHERE challan_id IN (SELECT id FROM challans WHERE guardian_id = ?)', [g.id]);
+      db.run('DELETE FROM challans WHERE guardian_id = ?', [g.id]);
+      db.run('DELETE FROM payment_allocations WHERE payment_id IN (SELECT id FROM payments WHERE guardian_id = ?)', [g.id]);
+      db.run('DELETE FROM payments WHERE guardian_id = ?', [g.id]);
+      db.run('DELETE FROM discounts WHERE guardian_id = ?', [g.id]);
+      db.run('UPDATE students SET contact_guardian_id = NULL WHERE contact_guardian_id = ?', [g.id]);
+      db.run('DELETE FROM guardians WHERE id = ?', [g.id]);
+      audit(db, ctx.user, 'delete', 'guardians', g.id, { name: g.name, students: kids.length });
+      return { ok: true, students: kids.length, files };
+    }),
 
     // ---------------- students ----------------
     'students.nextCode': () => ({ code: nextCode() }),
@@ -273,15 +304,19 @@ module.exports = (db) => {
       return { ok: true };
     }),
 
+    // Deletes the student with all fee records. Refused only while money received for them is still counted.
     'students.remove': (a, ctx) => db.tx(() => {
-      if (db.value('SELECT COUNT(*) FROM charges WHERE student_id = ?', [a.id])) {
-        fail('This student has fee records. Withdraw the student instead of deleting.');
+      const s = db.get('SELECT * FROM students WHERE id = ?', [a.id]);
+      if (!s) fail('Student not found');
+      const got = receivedFor(s.id);
+      if (got > 0) fail(`${state(got)} was received for ${s.name}. Reverse those payments first (Payments → Payment history), or withdraw the student instead.`);
+      const charges = db.value('SELECT COUNT(*) FROM charges WHERE student_id = ?', [s.id]);
+      removeStudentRows(s.id);
+      if (!db.value('SELECT COUNT(*) FROM students WHERE guardian_id = ?', [s.guardian_id])) {
+        db.run("UPDATE challans SET status = 'Void', void_reason = 'Family has no students left' WHERE guardian_id = ? AND status = 'Active'", [s.guardian_id]);
       }
-      db.run('DELETE FROM discounts WHERE student_id = ?', [a.id]);
-      db.run('DELETE FROM enrollments WHERE student_id = ?', [a.id]);
-      db.run('DELETE FROM students WHERE id = ?', [a.id]);
-      audit(db, ctx.user, 'delete', 'students', a.id);
-      return { ok: true };
+      audit(db, ctx.user, 'delete', 'students', s.id, { name: s.name, charges });
+      return { ok: true, guardian_id: s.guardian_id, charges };
     }),
 
     // ---------------- promotion ----------------
